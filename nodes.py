@@ -1,6 +1,6 @@
 from comfy_api.latest import io
 
-from .persona_palette.audio_utils import normalize_audio
+from .persona_palette.audio_utils import normalize_audio, save_audio_to_temp_wav
 from .persona_palette.dsp import apply_persona_dsp, build_dsp_params
 from .persona_palette.metadata import build_metadata_json
 from .persona_palette.seedvc_wrapper import SeedVCWrapper
@@ -9,6 +9,8 @@ from .persona_palette.seedvc_wrapper import SeedVCWrapper
 CATEGORY = "PersonaPalette"
 DSP_STRENGTH = 5.0
 CONVERT_STYLE = False
+IO_IRODORI_REF_CONFIG = io.Custom("IRODORI_REF_CONFIG")
+IO_IRODORI_V2_REF_CONFIG = io.Custom("IRODORI_V2_REF_CONFIG")
 
 
 class PersonaPalette(io.ComfyNode):
@@ -89,10 +91,43 @@ class PersonaPalette(io.ComfyNode):
         return io.NodeOutput(persona_audio.to_comfy(), dsp_audio.to_comfy(), metadata_json)
 
 
+class IrodoriTTSRefConnector(io.ComfyNode):
+    @classmethod
+    def define_schema(cls):
+        return io.Schema(
+            node_id="IrodoriTTSRefConnector",
+            display_name="Irodori-TTS Ref Connector",
+            category=CATEGORY,
+            inputs=[
+                io.Audio.Input("persona_ref_audio", display_name="persona_ref_audio"),
+                io.Boolean.Input("normalize_ref_audio", default=False),
+                io.Float.Input("max_ref_seconds", default=30.0, min=1.0, max=120.0, step=1.0),
+            ],
+            outputs=[
+                IO_IRODORI_REF_CONFIG.Output(display_name="irodori_ref_config"),
+                IO_IRODORI_V2_REF_CONFIG.Output(display_name="irodori_v2_ref_config"),
+            ],
+        )
+
+    @classmethod
+    def execute(cls, persona_ref_audio, normalize_ref_audio, max_ref_seconds):
+        audio = normalize_audio(persona_ref_audio)
+        ref_wav = save_audio_to_temp_wav(audio, prefix="irodori_ref")
+        ref_config = {
+            "ref_wav": ref_wav,
+            "ref_normalize_db": -16.0 if normalize_ref_audio else None,
+            "ref_ensure_max": normalize_ref_audio,
+            "max_ref_seconds": max_ref_seconds,
+        }
+        return io.NodeOutput(ref_config, ref_config)
+
+
 NODE_CLASS_MAPPINGS = {
     "PersonaPalette": PersonaPalette,
+    "IrodoriTTSRefConnector": IrodoriTTSRefConnector,
 }
 
 NODE_DISPLAY_NAME_MAPPINGS = {
     "PersonaPalette": "PersonaPalette",
+    "IrodoriTTSRefConnector": "Irodori-TTS Ref Connector",
 }

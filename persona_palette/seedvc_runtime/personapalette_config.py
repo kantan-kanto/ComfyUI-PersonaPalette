@@ -6,7 +6,7 @@ def _convert_style_enabled():
 
 
 def show_seedvc_eta():
-    return _convert_style_enabled()
+    return True
 
 
 def show_seedvc_tqdm():

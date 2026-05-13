@@ -9,6 +9,7 @@ class Extension(ComfyExtension):
     async def get_node_list(self):
         return [
             nodes.PersonaPalette,
+            nodes.IrodoriTTSRefConnector,
         ]
 
 

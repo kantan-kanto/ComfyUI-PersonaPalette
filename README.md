@@ -8,10 +8,11 @@ It is designed as a reference-audio preparation step, not as a final mastering e
 
 This project is in Phase 1. The API and persona mappings are still experimental.
 
-The current node is:
+The current nodes are:
 
 ```text
 PersonaPalette
+Irodori-TTS Ref Connector
 ```
 
 It outputs:
@@ -22,7 +23,7 @@ dsp_preview_audio
 metadata_json
 ```
 
-Irodori-TTS ref config generation is intentionally not included in this node anymore. That should be handled by a separate downstream node.
+Use `Irodori-TTS Ref Connector` when you want to connect `persona_ref_audio` to an IrodoriTTS Sampler or IrodoriTTS-v2 Sampler `ref_audio_config` input.
 
 ## Inputs
 
@@ -52,6 +53,32 @@ For normal use, start with persona axes in the `-0.5` to `+0.5` range. Values ne
 
 `dsp_preview_audio` is useful for checking how much the persona axes are changing the source before Seed-VC naturalization.
 
+## Irodori-TTS Ref Connector
+
+`Irodori-TTS Ref Connector` converts `persona_ref_audio` into reference config outputs for Irodori-TTS sampler nodes.
+
+Related Irodori-TTS projects:
+
+- [Aratako/Irodori-TTS-500M](https://huggingface.co/Aratako/Irodori-TTS-500M): Irodori-TTS 500M model.
+- [Aratako/Irodori-TTS-500M-v2](https://huggingface.co/Aratako/Irodori-TTS-500M-v2): Irodori-TTS 500M v2 model.
+- [jupo-ai/comfy_IrodoriTTS](https://github.com/jupo-ai/comfy_IrodoriTTS): ComfyUI wrapper for Irodori-TTS.
+- [kantan-kanto/ComfyUI_IrodoriTTS-v2_Wrapper](https://github.com/kantan-kanto/ComfyUI_IrodoriTTS-v2_Wrapper): ComfyUI wrapper for Irodori-TTS v2.
+
+Inputs:
+
+| Input | Type | Default | Notes |
+| --- | --- | ---: | --- |
+| `persona_ref_audio` | AUDIO | required | Connect from PersonaPalette `persona_ref_audio` |
+| `normalize_ref_audio` | BOOL | `False` | When enabled, sets `ref_normalize_db` to `-16.0` |
+| `max_ref_seconds` | FLOAT | `30.0` | Maximum reference length passed to Irodori-TTS |
+
+Outputs:
+
+| Output | Type | Notes |
+| --- | --- | --- |
+| `irodori_ref_config` | `IRODORI_REF_CONFIG` | For IrodoriTTS Sampler |
+| `irodori_v2_ref_config` | `IRODORI_V2_REF_CONFIG` | For IrodoriTTS-v2 Sampler |
+
 ## Recommended Starting Settings
 
 ```text
@@ -74,7 +101,7 @@ Clone this repository into your ComfyUI `custom_nodes` directory:
 
 ```bash
 cd ComfyUI/custom_nodes
-git clone <this repository> ComfyUI-PersonaPalette
+git clone https://github.com/kantan-kanto/ComfyUI-PersonaPalette
 ```
 
 Install Python dependencies in the same Python environment used by ComfyUI:
@@ -109,7 +136,7 @@ If you use `git clone` for the Hugging Face repositories, keep the cloned folder
 ## Notes
 
 - Seed-VC output is commonly `22050 Hz`, so generated WAV files may be smaller than source or DSP preview files recorded at `44100 Hz` or `48000 Hz`.
-- `persona_ref_audio` is AUDIO output only. If a downstream tool needs a file path or an Irodori ref config, use a separate conversion/reference node.
+- `persona_ref_audio` is AUDIO output. Use `Irodori-TTS Ref Connector` if a downstream Irodori-TTS sampler needs a `ref_audio_config`.
 - The persona axes are empirical audio-design controls, not strict psychological measurements.
 
 ## Third-Party Code
