@@ -35,6 +35,9 @@ class DspParams:
 def build_dsp_params(axes: dict, strength: float = 1.0) -> DspParams:
     strength = max(0.0, float(strength))
     younger = float(axes.get("younger", 0.0)) * strength
+    younger_positive = max(0.0, younger) * 0.4
+    younger_negative = min(0.0, younger)
+    younger = younger_positive + younger_negative
     brighter = float(axes.get("brighter", 0.0)) * strength
     energetic = float(axes.get("energetic", 0.0)) * strength
     energetic_positive = max(0.0, energetic) * 0.5
@@ -55,9 +58,9 @@ def build_dsp_params(axes: dict, strength: float = 1.0) -> DspParams:
 
     params = DspParams(
         pitch_shift_semitones=younger * 1.0,
-        formant_shift_ratio=younger * 0.04,
-        high_shelf_6k_db=younger * 1.5 + brighter * 0.8 + softer * -2.0,
-        presence_3k_db=younger * 0.5 + brighter * 0.3 + softer * -1.0 + intellectual * 1.5,
+        formant_shift_ratio=younger * 0.01,
+        high_shelf_6k_db=brighter * 0.8 + softer * -2.0,
+        presence_3k_db=brighter * 0.3 + softer * -1.0 + intellectual * 1.5,
         spectral_tilt_db_per_oct=softer * -1.2,
         tempo_ratio=1.0 + energetic_positive * 0.025 + energetic_negative * 0.01 + intellectual_tempo,
         loudness_gain_db=energetic_positive * 1.0 + energetic_negative * 0.6,
@@ -104,7 +107,6 @@ def _denoise(audio: AudioData, amount: float) -> AudioData:
 def _pitch_formant_shift_approx(audio: AudioData, semitones: float, formant_ratio: float) -> AudioData:
     if abs(semitones) < 1e-4 and abs(formant_ratio) < 1e-4:
         return audio
-    pitch_ratio = 2.0 ** (semitones / 12.0)
     samples = audio.waveform.shape[-1]
 
     pitched = audio.waveform
@@ -116,30 +118,79 @@ def _pitch_formant_shift_approx(audio: AudioData, semitones: float, formant_rati
             pitched = pitched[:, :samples]
 
     if abs(formant_ratio) > 1e-4:
-        pitched = _formant_tilt_approx(pitched, audio.sample_rate, formant_ratio)
+        pitched = _formant_shift_envelope(pitched, audio.sample_rate, formant_ratio)
     return AudioData(waveform=pitched, sample_rate=audio.sample_rate)
 
 
-def _formant_tilt_approx(waveform: torch.Tensor, sample_rate: int, formant_ratio: float) -> torch.Tensor:
+def _formant_shift_envelope(waveform: torch.Tensor, sample_rate: int, formant_ratio: float) -> torch.Tensor:
     samples = waveform.shape[-1]
-    spectrum = torch.fft.rfft(waveform, dim=-1)
-    freqs = torch.fft.rfftfreq(samples, d=1.0 / sample_rate)
+    if samples < 32:
+        return waveform
 
-    shifted_freqs = freqs / max(0.5, 1.0 + formant_ratio)
-    real = F.interpolate(
-        spectrum.real.unsqueeze(1),
-        size=shifted_freqs.numel(),
-        mode="linear",
-        align_corners=False,
-    ).squeeze(1)
-    imag = F.interpolate(
-        spectrum.imag.unsqueeze(1),
-        size=shifted_freqs.numel(),
-        mode="linear",
-        align_corners=False,
-    ).squeeze(1)
-    shifted = torch.complex(real, imag)
-    return torch.fft.irfft(shifted, n=samples, dim=-1)
+    shift = max(0.70, min(1.30, 1.0 + float(formant_ratio)))
+    target_window = max(512, int(round(sample_rate * 0.046)))
+    n_fft = min(4096, 2 ** int((target_window - 1).bit_length()))
+    if samples < n_fft:
+        n_fft = 2 ** int(max(5, samples - 1).bit_length())
+    hop_length = max(1, n_fft // 4)
+    win_length = n_fft
+    window = torch.hann_window(win_length, dtype=waveform.dtype, device=waveform.device)
+
+    stft = torch.stft(
+        waveform,
+        n_fft=n_fft,
+        hop_length=hop_length,
+        win_length=win_length,
+        window=window,
+        center=True,
+        return_complex=True,
+    )
+
+    magnitude = stft.abs().clamp_min(1e-7)
+    log_magnitude = torch.log(magnitude)
+    envelope = _smooth_frequency_envelope(log_magnitude, sample_rate, n_fft).exp().clamp_min(1e-7)
+
+    bins = envelope.shape[-2]
+    source_positions = torch.arange(bins, dtype=waveform.dtype, device=waveform.device) / shift
+    shifted_envelope = _sample_frequency_envelope(envelope, source_positions)
+    formant_gain = (shifted_envelope / envelope).clamp(0.5, 2.0)
+    formant_gain = 1.0 + (formant_gain - 1.0) * 0.35
+
+    shifted = stft * formant_gain
+    return torch.istft(
+        shifted,
+        n_fft=n_fft,
+        hop_length=hop_length,
+        win_length=win_length,
+        window=window,
+        center=True,
+        length=samples,
+    )
+
+
+def _smooth_frequency_envelope(log_magnitude: torch.Tensor, sample_rate: int, n_fft: int) -> torch.Tensor:
+    bins = log_magnitude.shape[-2]
+    hz_per_bin = sample_rate / n_fft
+    kernel = int(round(700.0 / max(hz_per_bin, 1.0))) | 1
+    kernel = max(9, min(kernel, bins if bins % 2 == 1 else bins - 1))
+    if kernel < 3:
+        return log_magnitude
+
+    flattened = log_magnitude.movedim(-2, -1).reshape(-1, 1, bins)
+    smoothed = F.avg_pool1d(flattened, kernel_size=kernel, stride=1, padding=kernel // 2)
+    return smoothed.reshape(*log_magnitude.movedim(-2, -1).shape).movedim(-1, -2)
+
+
+def _sample_frequency_envelope(envelope: torch.Tensor, positions: torch.Tensor) -> torch.Tensor:
+    max_index = envelope.shape[-2] - 1
+    positions = positions.clamp(0.0, float(max_index))
+    lower = positions.floor().to(dtype=torch.long)
+    upper = torch.clamp(lower + 1, max=max_index)
+    weight = (positions - lower.to(dtype=positions.dtype)).view(1, -1, 1)
+
+    lower_values = envelope.index_select(-2, lower)
+    upper_values = envelope.index_select(-2, upper)
+    return lower_values * (1.0 - weight) + upper_values * weight
 
 
 def _fft_tone(audio: AudioData, params: DspParams) -> AudioData:

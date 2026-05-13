@@ -82,6 +82,8 @@ class VoiceConversionWrapper(torch.nn.Module):
     def _log_chunk_progress(self, mode, chunk_index, total_chunks, start_time, chunk_start_time):
         if not self._progress_enabled():
             return
+        if total_chunks <= 1:
+            return
         elapsed = time.perf_counter() - start_time
         chunk_elapsed = time.perf_counter() - chunk_start_time
         average = elapsed / max(1, chunk_index)
