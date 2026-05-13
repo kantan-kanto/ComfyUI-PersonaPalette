@@ -40,9 +40,7 @@ Irodori-TTS ref config generation is intentionally not included in this node any
 
 Persona axes accept `-1.0` to `+1.0`.
 
-Internally, `dsp_strength` is fixed to `5.0`. For normal use, start with persona axes in the `-0.5` to `+0.5` range. Values near `-1.0` or `+1.0` are strong exploration settings.
-
-`convert_style` is fixed to `False` in Phase 1 because it tends to alter accent and prosody more aggressively.
+For normal use, start with persona axes in the `-0.5` to `+0.5` range. Values near `-1.0` or `+1.0` are strong exploration settings.
 
 ## Outputs
 
@@ -107,18 +105,6 @@ Required files:
 | `ComfyUI/models/seedvc/hf/bigvgan_v2_22khz_80band_256x/` | [nvidia/bigvgan_v2_22khz_80band_256x](https://huggingface.co/nvidia/bigvgan_v2_22khz_80band_256x) | `config.json`, `bigvgan_generator.pt` |
 
 If you use `git clone` for the Hugging Face repositories, keep the cloned folder names as shown above. PersonaPalette also accepts common git-clone style names such as `whisper-small`, `hubert-large-ll60k`, `ASTRAL-quantization`, `campplus`, and `bigvgan_v2_22khz_80band_256x`.
-
-## Progress Display
-
-Seed-VC V2 may show progress bars with values such as `4000` and `50`.
-
-This is expected:
-
-- `4000` is the AR model maximum token generation loop. It can stop early when EOS is reached.
-- `50` is the current `diffusion_steps` value.
-- When `convert_style=True`, AR generation and diffusion can repeat per chunk.
-
-Phase 1 fixes `convert_style=False`, so PersonaPalette normally shows Seed-VC tqdm progress bars only and does not show PersonaPalette chunk ETA logs.
 
 ## Notes
 

@@ -26,6 +26,7 @@ class DspParams:
     denoise_amount: float = 0.0
     f0_deviation_scale: float = 1.0
     tail_deemphasis_db: float = 0.0
+    tail_shorten_ratio: float = 1.0
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -70,6 +71,7 @@ def build_dsp_params(axes: dict, strength: float = 1.0) -> DspParams:
         denoise_amount=max(0.0, (intellectual - 0.3) * 0.08),
         f0_deviation_scale=1.0 - intellectual * 0.10,
         tail_deemphasis_db=energetic_positive * 1.0 + energetic_negative * 4.0,
+        tail_shorten_ratio=1.0 - min(0.12, intellectual_positive * 0.03),
     )
 
     return params
@@ -80,6 +82,7 @@ def apply_persona_dsp(audio: AudioData, params: DspParams) -> AudioData:
     result = _denoise(result, params.denoise_amount)
     result = _pitch_formant_shift_approx(result, params.pitch_shift_semitones, params.formant_shift_ratio)
     result = time_stretch_linear(result, params.tempo_ratio)
+    result = _shorten_segment_tails(result, params.tail_shorten_ratio)
     result = _fft_tone(result, params)
     result = _transient_process(result, params.transient_emphasis, params.attack_smoothing)
     result = _compress(result, params.compressor_threshold_dbfs, params.compressor_ratio, params.compressor_mix)
@@ -223,6 +226,48 @@ def _tail_deemphasis(audio: AudioData, db: float, tail_ratio: float = 0.50) -> A
 
         waveform[..., tail_start:segment_end] = waveform[..., tail_start:segment_end] * gain
     return AudioData(waveform=waveform, sample_rate=audio.sample_rate)
+
+
+def _shorten_segment_tails(audio: AudioData, shorten_ratio: float, tail_ratio: float = 0.30) -> AudioData:
+    if shorten_ratio >= 0.999:
+        return audio
+    shorten_ratio = max(0.75, min(1.0, float(shorten_ratio)))
+    samples = audio.waveform.shape[-1]
+    segments = _detect_voice_segments(audio.waveform, audio.sample_rate)
+    if not segments:
+        segments = [(0, samples)]
+
+    pieces = []
+    cursor = 0
+    for segment_start, segment_end in segments:
+        segment_start = max(cursor, segment_start)
+        segment_end = max(segment_start, segment_end)
+        segment_samples = segment_end - segment_start
+        if segment_samples <= 0:
+            continue
+
+        tail_samples = max(1, int(round(segment_samples * tail_ratio)))
+        tail_start = max(segment_start, segment_end - tail_samples)
+        if tail_start > cursor:
+            pieces.append(audio.waveform[..., cursor:tail_start])
+
+        tail = audio.waveform[..., tail_start:segment_end]
+        if tail.shape[-1] >= 4:
+            target_tail_samples = max(1, int(round(tail.shape[-1] * shorten_ratio)))
+            tail = F.interpolate(
+                tail.unsqueeze(0),
+                size=target_tail_samples,
+                mode="linear",
+                align_corners=False,
+            ).squeeze(0)
+        pieces.append(tail)
+        cursor = segment_end
+
+    if cursor < samples:
+        pieces.append(audio.waveform[..., cursor:])
+    if not pieces:
+        return audio
+    return AudioData(waveform=torch.cat(pieces, dim=-1), sample_rate=audio.sample_rate)
 
 
 def _detect_voice_segments(waveform: torch.Tensor, sample_rate: int) -> list[tuple[int, int]]:
