@@ -2,11 +2,23 @@ from pathlib import Path
 from types import SimpleNamespace
 import os
 import sys
+import tempfile
+import threading
 
 import folder_paths
 import torch
 
 from .audio_utils import AudioData, save_audio_to_temp_wav
+
+
+_SEEDVC_EXECUTION_LOCK = threading.RLock()
+_SEEDVC_ENV_KEYS = (
+    "PERSONAPALETTE_SEEDVC_MODEL_DIR",
+    "PERSONAPALETTE_WHISPER_SMALL_PATH",
+    "PERSONAPALETTE_HUBERT_LARGE_PATH",
+    "PERSONAPALETTE_BIGVGAN_PATH",
+    "PERSONAPALETTE_SEEDVC_CONVERT_STYLE",
+)
 
 
 class SeedVCWrapper:
@@ -17,8 +29,6 @@ class SeedVCWrapper:
     def convert(self, source_audio, target_audio, similarity_cfg, intelligibility_cfg, convert_style, diffusion_steps):
         self._validate_runtime()
         runtime_root = self._runtime_root()
-        source_path = save_audio_to_temp_wav(source_audio, prefix="personapalette_seedvc_source")
-        target_path = save_audio_to_temp_wav(target_audio, prefix="personapalette_seedvc_target")
         args = SimpleNamespace(
             ar_checkpoint_path=str(self._v2_file("ar_base.pth")),
             cfm_checkpoint_path=str(self._v2_file("cfm_small.pth")),
@@ -33,21 +43,37 @@ class SeedVCWrapper:
             convert_style=bool(convert_style),
             anonymization_only=False,
         )
-        old_cwd = os.getcwd()
-        sys.path.insert(0, str(runtime_root))
-        try:
-            os.chdir(runtime_root)
-            self._set_local_hf_env()
-            os.environ["PERSONAPALETTE_SEEDVC_CONVERT_STYLE"] = "1" if bool(convert_style) else "0"
-            from inference_v2 import convert_voice_v2
 
-            converted = convert_voice_v2(source_path, target_path, args)
-        finally:
-            os.chdir(old_cwd)
-            try:
-                sys.path.remove(str(runtime_root))
-            except ValueError:
-                pass
+        with tempfile.TemporaryDirectory(prefix="personapalette_seedvc_") as temp_dir:
+            source_path = save_audio_to_temp_wav(
+                source_audio,
+                prefix="personapalette_seedvc_source",
+                directory=temp_dir,
+            )
+            target_path = save_audio_to_temp_wav(
+                target_audio,
+                prefix="personapalette_seedvc_target",
+                directory=temp_dir,
+            )
+
+            with _SEEDVC_EXECUTION_LOCK:
+                old_cwd = os.getcwd()
+                old_env = {key: os.environ.get(key) for key in _SEEDVC_ENV_KEYS}
+                sys.path.insert(0, str(runtime_root))
+                try:
+                    os.chdir(runtime_root)
+                    self._set_local_hf_env()
+                    os.environ["PERSONAPALETTE_SEEDVC_CONVERT_STYLE"] = "1" if bool(convert_style) else "0"
+                    from inference_v2 import convert_voice_v2
+
+                    converted = convert_voice_v2(source_path, target_path, args)
+                finally:
+                    os.chdir(old_cwd)
+                    try:
+                        sys.path.remove(str(runtime_root))
+                    except ValueError:
+                        pass
+                    self._restore_env(old_env)
 
         if converted is None:
             raise RuntimeError("Seed-VC returned no audio.")
@@ -81,6 +107,14 @@ class SeedVCWrapper:
             os.environ.setdefault("PERSONAPALETTE_HUBERT_LARGE_PATH", str(hubert_dir))
         if bigvgan_dir.is_dir():
             os.environ.setdefault("PERSONAPALETTE_BIGVGAN_PATH", str(bigvgan_dir))
+
+    @staticmethod
+    def _restore_env(old_env: dict[str, str | None]):
+        for key, value in old_env.items():
+            if value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = value
 
     def _hf_repo_candidates(self, repo_id: str):
         owner, _, repo = repo_id.partition("/")
@@ -118,14 +152,6 @@ class SeedVCWrapper:
                 "Seed-VC model files were not found. "
                 "Please download Seed-VC files from https://huggingface.co/Plachta/Seed-VC/tree/main "
                 "and place them under ComfyUI/models/seedvc/."
-            )
-
-        config_files = list(self.model_dir.rglob("*.yml")) + list(self.model_dir.rglob("*.yaml"))
-        weight_files = list(self.model_dir.rglob("*.pth")) + list(self.model_dir.rglob("*.pt"))
-        if not config_files or not weight_files:
-            raise FileNotFoundError(
-                "Seed-VC config/checkpoint files are incomplete under ComfyUI/models/seedvc/. "
-                "Please make sure the manually downloaded Seed-VC files include config and weight files."
             )
 
         v2_files = {
@@ -189,6 +215,7 @@ class SeedVCWrapper:
             "transformers",
             "huggingface_hub",
             "munch",
+            "torchaudio",
         ):
             try:
                 __import__(package)

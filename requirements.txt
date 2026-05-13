@@ -1,4 +1,5 @@
 # PersonaPalette Phase 1 uses ComfyUI's torch environment.
+torchaudio
 hydra-core>=1.3.2
 omegaconf>=2.3.0
 librosa>=0.10.2

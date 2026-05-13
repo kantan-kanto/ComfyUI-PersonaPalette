@@ -1,4 +1,5 @@
 import math
+import re
 import wave
 from dataclasses import dataclass
 from pathlib import Path
@@ -111,13 +112,17 @@ def peak_clip(audio: AudioData, normalize_peak: float = 0.98) -> AudioData:
     return AudioData(waveform=waveform.clamp(-1.0, 1.0), sample_rate=audio.sample_rate)
 
 
-def save_audio_to_temp_wav(audio: AudioData, prefix: str) -> str:
-    output_dir = folder_paths.get_output_directory()
-    full_output_folder, filename, counter, _subfolder, _ = folder_paths.get_save_image_path(
-        f"PersonaPalette/{prefix}",
-        output_dir,
-    )
-    path = Path(full_output_folder) / f"{filename}_{counter:05}_.wav"
+def save_audio_to_temp_wav(audio: AudioData, prefix: str, directory: str | Path | None = None) -> str:
+    if directory is None:
+        output_dir = folder_paths.get_output_directory()
+        full_output_folder, filename, counter, _subfolder, _ = folder_paths.get_save_image_path(
+            f"PersonaPalette/{prefix}",
+            output_dir,
+        )
+        path = Path(full_output_folder) / f"{filename}_{counter:05}_.wav"
+    else:
+        safe_prefix = re.sub(r"[^A-Za-z0-9_.-]+", "_", prefix).strip("._") or "audio"
+        path = Path(directory) / f"{safe_prefix}.wav"
 
     waveform = mono(peak_clip(audio)).waveform.squeeze(0)
     pcm = (waveform.clamp(-1.0, 1.0) * 32767.0).round().to(torch.int16).numpy()
