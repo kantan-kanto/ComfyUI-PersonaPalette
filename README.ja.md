@@ -10,6 +10,26 @@ PersonaPaletteはTTSエンジンではありません。最終的な音声を仕
 
 参照音声は近いけれど、まだキャラクターの印象に少し届かない。そんなときに使ってください。
 
+## サンプルワークフロー
+
+`examples` ディレクトリには、PersonaPaletteの小さなサンプルワークフローと、入力音声、生成結果を同梱しています。
+
+![PersonaPaletteサンプルワークフロー](examples/sample_workflow.png)
+
+| ファイル | 内容 |
+| --- | --- |
+| [sample_workflow.json](examples/sample_workflow.json) | ComfyUIに読み込めるサンプルワークフロー |
+| [F2_surprise_regular_33.wav](examples/F2_surprise_regular_33.wav) | サンプルワークフローで使用した入力音声 |
+| [new_reference_voice_00001_.mp3](examples/new_reference_voice_00001_.mp3) | 入力音声からPersonaPaletteで生成した出力音声 |
+
+このサンプルでは、`LoadAudio` を `PersonaPalette` に接続し、`persona_ref_audio` とDSPプレビューをMP3として保存しています。読み込んだワークフローで音声ファイルが見つからない場合は、`LoadAudio` ノードで `examples/F2_surprise_regular_33.wav` を手動で読み込んでください。
+
+### サンプル音声の帰属表示
+
+`examples/F2_surprise_regular_33.wav` は、Detai Xin、Junfeng Jiang、Shinnosuke Takamichi、Yuki Saito、Akiko Aizawa、Hiroshi Saruwatari による [JVNV corpus](https://sites.google.com/site/shinnosuketakamichi/research-topics/jvnv_corpus)、「JVNV: A Corpus of Japanese Emotional Speech with Verbal Content and Nonverbal Expressions」に含まれる音声です。JVNV corpusは [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) のもとで提供されています。
+
+`examples/new_reference_voice_00001_.mp3` は、`F2_surprise_regular_33.wav` をPersonaPaletteで処理して生成した改変サンプルです。JVNV corpusサンプルの改変物として、[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) のもとで配布します。
+
 ## 現在の状態
 
 このプロジェクトはPhase 1です。APIとpersonaマッピングはまだ実験段階です。

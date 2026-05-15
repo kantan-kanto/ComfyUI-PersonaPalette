@@ -10,6 +10,26 @@ It is a preparation step for reference-based TTS: take a source voice, nudge its
 
 Use it when your reference voice is close, but not quite the right character yet.
 
+## Example Workflow
+
+The `examples` directory includes a small PersonaPalette workflow with the source audio and generated result.
+
+![Sample PersonaPalette workflow](examples/sample_workflow.png)
+
+| File | What it is |
+| --- | --- |
+| [sample_workflow.json](examples/sample_workflow.json) | Importable ComfyUI sample workflow |
+| [F2_surprise_regular_33.wav](examples/F2_surprise_regular_33.wav) | Source voice used by the sample workflow |
+| [new_reference_voice_00001_.mp3](examples/new_reference_voice_00001_.mp3) | PersonaPalette output generated from the source voice |
+
+The sample connects `LoadAudio` to `PersonaPalette`, then saves both `persona_ref_audio` and the DSP preview as MP3 files. If the imported workflow cannot find the audio file in your ComfyUI input directory, load `examples/F2_surprise_regular_33.wav` manually in the `LoadAudio` node.
+
+### Sample Audio Attribution
+
+`examples/F2_surprise_regular_33.wav` is from the [JVNV corpus](https://sites.google.com/site/shinnosuketakamichi/research-topics/jvnv_corpus), "JVNV: A Corpus of Japanese Emotional Speech with Verbal Content and Nonverbal Expressions", by Detai Xin, Junfeng Jiang, Shinnosuke Takamichi, Yuki Saito, Akiko Aizawa, and Hiroshi Saruwatari. The JVNV corpus is licensed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
+
+`examples/new_reference_voice_00001_.mp3` is an adapted sample generated from `F2_surprise_regular_33.wav` with PersonaPalette. It is distributed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) as an adaptation of the JVNV corpus sample.
+
 ## Current Status
 
 This project is in Phase 1. The API and persona mappings are still experimental.
