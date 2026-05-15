@@ -34,47 +34,47 @@ class DspParams:
 
 def build_dsp_params(axes: dict, strength: float = 1.0) -> DspParams:
     strength = max(0.0, float(strength))
-    younger = float(axes.get("younger", 0.0)) * strength
-    younger_positive = max(0.0, younger) * 0.4
-    younger_negative = min(0.0, younger)
-    younger = younger_positive + younger_negative
-    brighter = float(axes.get("brighter", 0.0)) * strength
-    energetic = float(axes.get("energetic", 0.0)) * strength
-    energetic_positive = max(0.0, energetic) * 0.5
-    energetic_negative = min(0.0, energetic)
-    softer = float(axes.get("softer", 0.0)) * strength
-    intellectual = float(axes.get("intellectual", 0.0)) * strength
-    intellectual_positive = max(0.0, intellectual)
-    intellectual_tempo = (
-        -0.015 - intellectual_positive * 0.015
-        if intellectual > 0.0
-        else -intellectual * 0.02
+    youth = float(axes.get("youth", 0.0)) * strength
+    youth_positive = max(0.0, youth) * 0.4
+    youth_negative = min(0.0, youth)
+    youth = youth_positive + youth_negative
+    brightness = float(axes.get("brightness", 0.0)) * strength
+    energy = float(axes.get("energy", 0.0)) * strength
+    energy_positive = max(0.0, energy) * 0.5
+    energy_negative = min(0.0, energy)
+    softness = float(axes.get("softness", 0.0)) * strength
+    composure = float(axes.get("composure", 0.0)) * strength
+    composure_positive = max(0.0, composure)
+    composure_tempo = (
+        -0.015 - composure_positive * 0.015
+        if composure > 0.0
+        else -composure * 0.02
     )
-    intellectual_transient = (
-        0.05 + intellectual_positive * 0.10
-        if intellectual > 0.0
-        else intellectual * 0.10
+    composure_transient = (
+        0.05 + composure_positive * 0.10
+        if composure > 0.0
+        else composure * 0.10
     )
 
     params = DspParams(
-        pitch_shift_semitones=younger * 1.0,
-        formant_shift_ratio=younger * 0.01,
-        high_shelf_6k_db=brighter * 0.8 + softer * -2.0,
-        presence_3k_db=brighter * 0.3 + softer * -1.0 + intellectual * 1.5,
-        spectral_tilt_db_per_oct=softer * -1.2,
-        tempo_ratio=1.0 + energetic_positive * 0.025 + energetic_negative * 0.01 + intellectual_tempo,
-        loudness_gain_db=energetic_positive * 1.0 + energetic_negative * 0.6,
-        compressor_ratio=1.0 + energetic_positive * 1.0,
+        pitch_shift_semitones=youth * 1.0,
+        formant_shift_ratio=youth * 0.01,
+        high_shelf_6k_db=brightness * 0.8 + softness * -2.0,
+        presence_3k_db=brightness * 0.3 + softness * -1.0 + composure * 1.5,
+        spectral_tilt_db_per_oct=softness * -1.2,
+        tempo_ratio=1.0 + energy_positive * 0.025 + energy_negative * 0.01 + composure_tempo,
+        loudness_gain_db=energy_positive * 1.0 + energy_negative * 0.6,
+        compressor_ratio=1.0 + energy_positive * 1.0,
         compressor_threshold_dbfs=-18.0,
-        compressor_mix=max(0.0, energetic_positive * 0.35),
-        transient_emphasis=energetic_positive * 0.12 + energetic_negative * 0.05 + brighter * 0.05 + intellectual_transient,
-        attack_smoothing=max(0.0, -brighter * 0.03),
+        compressor_mix=max(0.0, energy_positive * 0.35),
+        transient_emphasis=energy_positive * 0.12 + energy_negative * 0.05 + brightness * 0.05 + composure_transient,
+        attack_smoothing=max(0.0, -brightness * 0.03),
         air_band_10k_db=0.0,
         breath_noise_blend=0.0,
-        denoise_amount=max(0.0, (intellectual - 0.3) * 0.08),
-        f0_deviation_scale=1.0 - intellectual * 0.10,
-        tail_deemphasis_db=energetic_positive * 1.0 + energetic_negative * 4.0,
-        tail_shorten_ratio=1.0 - min(0.12, intellectual_positive * 0.03),
+        denoise_amount=max(0.0, (composure - 0.3) * 0.08),
+        f0_deviation_scale=1.0 - composure * 0.10,
+        tail_deemphasis_db=energy_positive * 1.0 + energy_negative * 4.0,
+        tail_shorten_ratio=1.0 - min(0.12, composure_positive * 0.03),
     )
 
     return params

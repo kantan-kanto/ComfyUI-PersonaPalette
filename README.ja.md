@@ -1,0 +1,144 @@
+# ComfyUI-PersonaPalette
+[[en](README.md) | ja]
+
+**PersonaPaletteは、既存音声からキャラクターボイス用の参照音声を作成するComfyUIノードセットです。**
+
+元音声を `Youth`、`Brightness`、`Energy`、`Softness`、`Composure` の5つのpersona軸で調整します。生成された音声は、Irodori-TTSなどのTTS、voice cloning、reference-based speech synthesisワークフローで使う参照音声を想定しています。
+
+PersonaPaletteはTTSエンジンではありません。最終的な音声を仕上げるマスタリング用エフェクトでもありません。
+参照音声ベースのTTSに渡す前段として、元音声のキャラクター印象をDSPで少し動かし、その結果をSeed-VC V2で自然な発話として整えるためのノードです。
+
+参照音声は近いけれど、まだキャラクターの印象に少し届かない。そんなときに使ってください。
+
+## 現在の状態
+
+このプロジェクトはPhase 1です。APIとpersonaマッピングはまだ実験段階です。
+
+現在のノードは次の2つです。
+
+```text
+PersonaPalette
+Irodori-TTS Ref Connector
+```
+
+`persona_ref_audio` を IrodoriTTS Sampler または IrodoriTTS-v2 Sampler の `ref_audio_config` 入力へ接続したい場合は、`Irodori-TTS Ref Connector` を使ってください。
+
+## PersonaPalette
+
+### 入力
+
+| 入力 | 型 | デフォルト | 説明 |
+| --- | --- | ---: | --- |
+| `audio` | AUDIO | required | 元になる音声 |
+| `youth` | FLOAT | `0.0` | 若い / 落ち着いた方向 |
+| `brightness` | FLOAT | `0.0` | 明るい / 暗い方向 |
+| `energy` | FLOAT | `0.0` | 元気 / 低エネルギー方向 |
+| `softness` | FLOAT | `0.0` | 柔らかい / 硬い方向 |
+| `composure` | FLOAT | `0.0` | 明瞭で、少し遅く、落ち着いた方向 |
+| `similarity_cfg` | FLOAT | `0.5` | Seed-VCのsimilarity CFG |
+| `intelligibility_cfg` | FLOAT | `0.5` | Seed-VCのintelligibility CFG |
+| `diffusion_steps` | INT | `50` | Seed-VCのdiffusion steps |
+
+persona軸は `-1.0` から `+1.0` まで指定できます。
+
+通常は `-0.5` から `+0.5` の範囲から始めるのがおすすめです。`-1.0` や `+1.0` に近い値は、かなり強めの探索設定です。
+
+### 出力
+
+| 出力 | 型 | 説明 |
+| --- | --- | --- |
+| `persona_ref_audio` | AUDIO | Seed-VCで処理されたpersona参照音声 |
+| `dsp_preview_audio` | AUDIO | Seed-VCに渡す前のDSPのみの中間音声 |
+| `metadata_json` | STRING | パラメータ、DSP値、Seed-VC設定、音声情報 |
+
+`dsp_preview_audio` は、Seed-VCで自然化する前にpersona軸が元音声をどの程度変えているか確認するために便利です。
+
+## Irodori-TTS Ref Connector
+
+`Irodori-TTS Ref Connector` は、`persona_ref_audio` を Irodori-TTS samplerノード向けの参照設定出力へ変換します。
+
+関連するIrodori-TTSプロジェクト:
+
+- [Aratako/Irodori-TTS-500M](https://huggingface.co/Aratako/Irodori-TTS-500M): Irodori-TTS 500Mモデル。
+- [Aratako/Irodori-TTS-500M-v2](https://huggingface.co/Aratako/Irodori-TTS-500M-v2): Irodori-TTS 500M v2モデル。
+- [jupo-ai/comfy_IrodoriTTS](https://github.com/jupo-ai/comfy_IrodoriTTS): Irodori-TTS用ComfyUIラッパー。
+- [kantan-kanto/ComfyUI_IrodoriTTS-v2_Wrapper](https://github.com/kantan-kanto/ComfyUI_IrodoriTTS-v2_Wrapper): Irodori-TTS v2用ComfyUIラッパー。
+
+入力:
+
+| 入力 | 型 | デフォルト | 説明 |
+| --- | --- | ---: | --- |
+| `persona_ref_audio` | AUDIO | required | PersonaPaletteの `persona_ref_audio` から接続 |
+| `normalize_ref_audio` | BOOL | `False` | 有効にすると `ref_normalize_db` を `-16.0` に設定 |
+| `max_ref_seconds` | FLOAT | `30.0` | Irodori-TTSへ渡す参照音声の最大秒数 |
+
+出力:
+
+| 出力 | 型 | 説明 |
+| --- | --- | --- |
+| `irodori_ref_config` | `IRODORI_REF_CONFIG` | IrodoriTTS Sampler用 |
+| `irodori_v2_ref_config` | `IRODORI_V2_REF_CONFIG` | IrodoriTTS-v2 Sampler用 |
+
+## 最初に試す設定
+
+```text
+similarity_cfg = 0.5
+intelligibility_cfg = 0.5
+diffusion_steps = 50
+persona axes = -0.5 to +0.5
+```
+
+`dsp_preview_audio` と `persona_ref_audio` を一緒に確認してください。
+
+- DSPの変化が弱すぎる場合は、persona軸の値を大きくしてください。
+- Seed-VCでアクセントや抑揚が変わりすぎる場合は、`similarity_cfg` を下げてみてください。
+- 発音が硬すぎる、または人工的に感じる場合は、`intelligibility_cfg` を下げてみてください。
+- CPU実行は遅くなることがあります。特に長い音声では時間がかかります。
+
+## インストール
+
+このリポジトリをComfyUIの `custom_nodes` ディレクトリへcloneします。
+
+```bash
+cd ComfyUI/custom_nodes
+git clone https://github.com/kantan-kanto/ComfyUI-PersonaPalette
+```
+
+ComfyUIで使っているPython環境に依存パッケージをインストールします。
+
+```bash
+pip install -r ComfyUI-PersonaPalette/requirements.txt
+```
+
+インストール後、ComfyUIを再起動してください。
+
+## Seed-VCモデルファイル
+
+PersonaPaletteはSeed-VCモデルを自動ダウンロードしません。手動でダウンロードして、次の場所に配置してください。
+
+```text
+ComfyUI/models/seedvc/
+```
+
+必要なファイル:
+
+| 配置先 | ダウンロード元 | 必要なファイル |
+| --- | --- | --- |
+| `ComfyUI/models/seedvc/v2/` | [Plachta/Seed-VC v2](https://huggingface.co/Plachta/Seed-VC/tree/main/v2) | `ar_base.pth`, `cfm_small.pth` |
+| `ComfyUI/models/seedvc/hf/whisper-small/` | [openai/whisper-small](https://huggingface.co/openai/whisper-small) | リポジトリ全体 |
+| `ComfyUI/models/seedvc/hf/hubert-large-ll60k/` | [facebook/hubert-large-ll60k](https://huggingface.co/facebook/hubert-large-ll60k) | リポジトリ全体 |
+| `ComfyUI/models/seedvc/hf/ASTRAL-quantization/` | [Plachta/ASTRAL-quantization](https://huggingface.co/Plachta/ASTRAL-quantization) | `bsq32/bsq32_light.pth`, `bsq2048/bsq2048_light.pth` |
+| `ComfyUI/models/seedvc/hf/campplus/` | [funasr/campplus](https://huggingface.co/funasr/campplus) | `campplus_cn_common.bin` |
+| `ComfyUI/models/seedvc/hf/bigvgan_v2_22khz_80band_256x/` | [nvidia/bigvgan_v2_22khz_80band_256x](https://huggingface.co/nvidia/bigvgan_v2_22khz_80band_256x) | `config.json`, `bigvgan_generator.pt` |
+
+Hugging Faceリポジトリを `git clone` する場合は、上記のフォルダ名になるように配置してください。PersonaPaletteは、`whisper-small`、`hubert-large-ll60k`、`ASTRAL-quantization`、`campplus`、`bigvgan_v2_22khz_80band_256x` など、一般的なclone時のフォルダ名も受け付けます。
+
+## メモ
+
+- Seed-VCの出力は一般的に `22050 Hz` です。そのため、`44100 Hz` や `48000 Hz` の元音声やDSPプレビューより、生成されるWAVファイルが小さくなることがあります。
+- `persona_ref_audio` はAUDIO出力です。下流のIrodori-TTS samplerが `ref_audio_config` を必要とする場合は、`Irodori-TTS Ref Connector` を使ってください。
+- persona軸は経験的な音声デザイン用コントロールであり、厳密な心理測定ではありません。
+
+## サードパーティコード
+
+このリポジトリはSeed-VCの一部を同梱し、PersonaPalette向けに調整しています。サードパーティの帰属情報とローカル変更点については [AUTHORS.md](AUTHORS.md) を参照してください。

@@ -1,8 +1,14 @@
 # ComfyUI-PersonaPalette
+[en | [ja](README.ja.md)]
 
-ComfyUI-PersonaPalette is a custom node for creating persona reference audio from an existing voice.
+**PersonaPalette is a ComfyUI node set for creating character-voice references from existing audio.**
 
-It is designed as a reference-audio preparation step, not as a final mastering effect. The node first pushes the input voice along simple persona axes with DSP, then runs Seed-VC V2 to make the result sound more natural as speech.
+It adjusts a source voice along five persona axes: `Youth`, `Brightness`, `Energy`, `Softness`, and `Composure`. The result is intended as reference audio for TTS, voice cloning, and reference-based speech synthesis workflows such as Irodori-TTS.
+
+PersonaPalette is not a TTS engine and not a final mastering effect.
+It is a preparation step for reference-based TTS: take a source voice, nudge its character impression with DSP, then naturalize the result with Seed-VC V2.
+
+Use it when your reference voice is close, but not quite the right character yet.
 
 ## Current Status
 
@@ -15,26 +21,20 @@ PersonaPalette
 Irodori-TTS Ref Connector
 ```
 
-It outputs:
-
-```text
-persona_ref_audio
-dsp_preview_audio
-metadata_json
-```
-
 Use `Irodori-TTS Ref Connector` when you want to connect `persona_ref_audio` to an IrodoriTTS Sampler or IrodoriTTS-v2 Sampler `ref_audio_config` input.
 
-## Inputs
+## PersonaPalette
+
+### Inputs
 
 | Input | Type | Default | Notes |
 | --- | --- | ---: | --- |
 | `audio` | AUDIO | required | Source voice audio |
-| `younger` | FLOAT | `0.0` | Younger / lower-settled direction |
-| `brighter` | FLOAT | `0.0` | Brighter / darker direction |
-| `energetic` | FLOAT | `0.0` | Energetic / low-energy direction |
-| `softer` | FLOAT | `0.0` | Softer / harder direction |
-| `intellectual` | FLOAT | `0.0` | Clearer, slower, more composed direction |
+| `youth` | FLOAT | `0.0` | Youthful / settled direction |
+| `brightness` | FLOAT | `0.0` | Bright / dark direction |
+| `energy` | FLOAT | `0.0` | High-energy / low-energy direction |
+| `softness` | FLOAT | `0.0` | Soft / hard direction |
+| `composure` | FLOAT | `0.0` | Clear, slow, composed direction |
 | `similarity_cfg` | FLOAT | `0.5` | Seed-VC similarity CFG |
 | `intelligibility_cfg` | FLOAT | `0.5` | Seed-VC intelligibility CFG |
 | `diffusion_steps` | INT | `50` | Seed-VC diffusion steps |
@@ -43,7 +43,7 @@ Persona axes accept `-1.0` to `+1.0`.
 
 For normal use, start with persona axes in the `-0.5` to `+0.5` range. Values near `-1.0` or `+1.0` are strong exploration settings.
 
-## Outputs
+### Outputs
 
 | Output | Type | Notes |
 | --- | --- | --- |

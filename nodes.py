@@ -22,11 +22,11 @@ class PersonaPalette(io.ComfyNode):
             category=CATEGORY,
             inputs=[
                 io.Audio.Input("audio", display_name="audio"),
-                io.Float.Input("younger", default=0.0, min=-1.0, max=1.0, step=0.05),
-                io.Float.Input("brighter", default=0.0, min=-1.0, max=1.0, step=0.05),
-                io.Float.Input("energetic", default=0.0, min=-1.0, max=1.0, step=0.05),
-                io.Float.Input("softer", default=0.0, min=-1.0, max=1.0, step=0.05),
-                io.Float.Input("intellectual", default=0.0, min=-1.0, max=1.0, step=0.05),
+                io.Float.Input("youth", display_name="Youth", default=0.0, min=-1.0, max=1.0, step=0.05),
+                io.Float.Input("brightness", display_name="Brightness", default=0.0, min=-1.0, max=1.0, step=0.05),
+                io.Float.Input("energy", display_name="Energy", default=0.0, min=-1.0, max=1.0, step=0.05),
+                io.Float.Input("softness", display_name="Softness", default=0.0, min=-1.0, max=1.0, step=0.05),
+                io.Float.Input("composure", display_name="Composure", default=0.0, min=-1.0, max=1.0, step=0.05),
                 io.Float.Input("similarity_cfg", default=0.5, min=0.0, max=1.0, step=0.05),
                 io.Float.Input("intelligibility_cfg", default=0.5, min=0.0, max=1.0, step=0.05),
                 io.Int.Input("diffusion_steps", default=50, min=1, max=200, step=1),
@@ -42,22 +42,22 @@ class PersonaPalette(io.ComfyNode):
     def execute(
         cls,
         audio,
-        younger,
-        brighter,
-        energetic,
-        softer,
-        intellectual,
+        youth,
+        brightness,
+        energy,
+        softness,
+        composure,
         similarity_cfg,
         intelligibility_cfg,
         diffusion_steps,
     ):
         input_audio = normalize_audio(audio)
         axes = {
-            "younger": younger,
-            "brighter": brighter,
-            "energetic": energetic,
-            "softer": softer,
-            "intellectual": intellectual,
+            "youth": youth,
+            "brightness": brightness,
+            "energy": energy,
+            "softness": softness,
+            "composure": composure,
         }
         dsp_params = build_dsp_params(axes, strength=DSP_STRENGTH)
         dsp_audio = apply_persona_dsp(input_audio, dsp_params)
