@@ -62,9 +62,32 @@ class VoiceConversionWrapper(torch.nn.Module):
 
     @staticmethod
     def _autocast_context(device, dtype):
+        if device.type == "cuda" and dtype == torch.float32:
+            return torch.autocast(device_type=device.type, enabled=False)
         if device.type == "cuda" and dtype in (torch.float16, torch.bfloat16):
             return torch.autocast(device_type=device.type, dtype=dtype)
         return nullcontext()
+
+    def _infer_cfm_float32(
+            self,
+            condition,
+            x_lens,
+            prompt,
+            style,
+            diffusion_steps,
+            inference_cfg_rate,
+            random_voice=False,
+    ):
+        with self._autocast_context(condition.device, torch.float32):
+            return self.cfm.inference(
+                condition.float(),
+                x_lens,
+                prompt.float(),
+                style.float(),
+                diffusion_steps,
+                inference_cfg_rate=inference_cfg_rate,
+                random_voice=random_voice,
+            )
 
     @staticmethod
     def _format_seconds(seconds):
@@ -403,7 +426,7 @@ class VoiceConversionWrapper(torch.nn.Module):
 
             cat_condition = torch.cat([prompt_condition, cond], dim=1)
             # generate mel spectrogram
-            vc_mel = self.cfm.inference(
+            vc_mel = self._infer_cfm_float32(
                 cat_condition,
                 torch.LongTensor([cat_condition.size(1)]).to(device),
                 target_mel, target_style, diffusion_steps,
@@ -475,7 +498,7 @@ class VoiceConversionWrapper(torch.nn.Module):
 
             cat_condition = torch.cat([prompt_condition, cond], dim=1)
             # generate mel spectrogram
-            vc_mel = self.cfm.inference(
+            vc_mel = self._infer_cfm_float32(
                 cat_condition,
                 torch.LongTensor([cat_condition.size(1)]).to(device),
                 target_mel, target_style, diffusion_steps,
@@ -638,7 +661,7 @@ class VoiceConversionWrapper(torch.nn.Module):
                                                                 (0, 0, 0, self.compile_len - cat_condition.size(1),),
                                                                 value=0)
                     # Voice Conversion
-                    vc_mel = self.cfm.inference(
+                    vc_mel = self._infer_cfm_float32(
                         cat_condition,
                         torch.LongTensor([original_len]).to(device),
                         target_mel, target_style, diffusion_steps,
@@ -678,15 +701,14 @@ class VoiceConversionWrapper(torch.nn.Module):
                 if self.dit_compiled:
                     cat_condition = torch.nn.functional.pad(cat_condition,
                                                             (0, 0, 0, self.compile_len - cat_condition.size(1),), value=0)
-                with self._autocast_context(device, torch.float32):  # force CFM to use float32
-                    # Voice Conversion
-                    vc_mel = self.cfm.inference(
-                        cat_condition,
-                        torch.LongTensor([original_len]).to(device),
-                        target_mel, target_style, diffusion_steps,
-                        inference_cfg_rate=[intelligebility_cfg_rate, similarity_cfg_rate],
-                        random_voice=anonymization_only,
-                    )
+                # Voice Conversion
+                vc_mel = self._infer_cfm_float32(
+                    cat_condition,
+                    torch.LongTensor([original_len]).to(device),
+                    target_mel, target_style, diffusion_steps,
+                    inference_cfg_rate=[intelligebility_cfg_rate, similarity_cfg_rate],
+                    random_voice=anonymization_only,
+                )
                 vc_mel = vc_mel[:, :, target_mel_len:original_len]
                 vc_wave = self.vocoder(vc_mel).squeeze()[None]
 
