@@ -10,6 +10,7 @@ class Extension(ComfyExtension):
         return [
             nodes.PersonaPalette,
             nodes.IrodoriTTSRefConnector,
+            nodes.UnloadPersonaPalette,
         ]
 
 

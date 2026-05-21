@@ -1,5 +1,6 @@
 from pathlib import Path
 from types import SimpleNamespace
+import gc
 import os
 import sys
 import tempfile
@@ -19,6 +20,48 @@ _SEEDVC_ENV_KEYS = (
     "PERSONAPALETTE_BIGVGAN_PATH",
     "PERSONAPALETTE_SEEDVC_CONVERT_STYLE",
 )
+
+
+def _empty_torch_device_caches():
+    try:
+        from comfy import model_management
+
+        model_management.soft_empty_cache()
+    except Exception:
+        pass
+
+    try:
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
+            if hasattr(torch.cuda, "ipc_collect"):
+                torch.cuda.ipc_collect()
+        if hasattr(torch, "xpu") and torch.xpu.is_available():
+            torch.xpu.empty_cache()
+        if hasattr(torch, "mps") and hasattr(torch.mps, "empty_cache"):
+            torch.mps.empty_cache()
+    except Exception:
+        pass
+
+
+def unload_seedvc_models():
+    unloaded = False
+    with _SEEDVC_EXECUTION_LOCK:
+        module_names = ("inference_v2", "persona_palette.seedvc_runtime.inference_v2")
+        for module_name in module_names:
+            module = sys.modules.get(module_name)
+            if module is None:
+                continue
+            wrapper = getattr(module, "vc_wrapper_v2", None)
+            try:
+                if wrapper is not None:
+                    del wrapper
+                    unloaded = True
+            finally:
+                module.vc_wrapper_v2 = None
+
+        gc.collect()
+        _empty_torch_device_caches()
+    return unloaded
 
 
 class SeedVCWrapper:
