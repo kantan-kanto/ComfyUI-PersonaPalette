@@ -17,7 +17,6 @@ _SEEDVC_ENV_KEYS = (
     "PERSONAPALETTE_WHISPER_SMALL_PATH",
     "PERSONAPALETTE_HUBERT_LARGE_PATH",
     "PERSONAPALETTE_BIGVGAN_PATH",
-    "PERSONAPALETTE_SEEDVC_CONVERT_STYLE",
 )
 
 
@@ -63,7 +62,6 @@ class SeedVCWrapper:
                 try:
                     os.chdir(runtime_root)
                     self._set_local_hf_env()
-                    os.environ["PERSONAPALETTE_SEEDVC_CONVERT_STYLE"] = "1" if bool(convert_style) else "0"
                     from inference_v2 import convert_voice_v2
 
                     converted = convert_voice_v2(source_path, target_path, args)
