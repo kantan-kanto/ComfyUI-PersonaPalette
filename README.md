@@ -184,3 +184,16 @@ If you use `git clone` for the Hugging Face repositories, keep the cloned folder
 ## Third-Party Code
 
 This repository vendors and adapts parts of Seed-VC. See [AUTHORS.md](AUTHORS.md) for third-party attribution and local modification notes.
+
+## Release Notes
+
+### v0.1.0
+
+This release improves compatibility with newer Python package and CUDA environments, and adds an optional `Unload PersonaPalette` node for explicitly releasing cached model memory after use.
+
+Highlights:
+
+- Fixed BigVGAN loading with newer `huggingface_hub` versions.
+- Fixed a CUDA/FP16 dtype mismatch in Seed-VC CFM inference.
+- Added `Unload PersonaPalette` for manual model unload and VRAM cleanup.
+- Removed an unused environment-variable flag for `convert_style`.
