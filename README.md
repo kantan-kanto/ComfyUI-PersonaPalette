@@ -39,9 +39,12 @@ The current nodes are:
 ```text
 PersonaPalette
 Irodori-TTS Ref Connector
+Unload PersonaPalette
 ```
 
 Use `Irodori-TTS Ref Connector` when you want to connect `persona_ref_audio` to an IrodoriTTS Sampler or IrodoriTTS-v2 Sampler `ref_audio_config` input.
+
+Use `Unload PersonaPalette` when you want to explicitly release cached PersonaPalette models after a run.
 
 ## PersonaPalette
 
@@ -98,6 +101,25 @@ Outputs:
 | --- | --- | --- |
 | `irodori_ref_config` | `IRODORI_REF_CONFIG` | For IrodoriTTS Sampler |
 | `irodori_v2_ref_config` | `IRODORI_V2_REF_CONFIG` | For IrodoriTTS-v2 Sampler |
+
+## Unload PersonaPalette
+
+`Unload PersonaPalette` is an optional passthrough output node for freeing cached PersonaPalette model memory after a workflow run.
+
+Set `unload_now=true` and queue the node to unload the cached Seed-VC models. Repeated PersonaPalette runs are faster when the models stay loaded, so use this node only when you need to free VRAM for other work.
+
+Inputs:
+
+| Input | Type | Default | Notes |
+| --- | --- | ---: | --- |
+| `unload_now` | BOOL | `False` | When true, unloads cached PersonaPalette models |
+| `trigger` | `*` | optional | Passthrough input used to control execution order |
+
+Outputs:
+
+| Output | Type | Notes |
+| --- | --- | --- |
+| `trigger` | `*` | Returns the passthrough input unchanged |
 
 ## Recommended Starting Settings
 

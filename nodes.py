@@ -3,12 +3,13 @@ from comfy_api.latest import io
 from .persona_palette.audio_utils import normalize_audio, save_audio_to_temp_wav
 from .persona_palette.dsp import apply_persona_dsp, build_dsp_params
 from .persona_palette.metadata import build_metadata_json
-from .persona_palette.seedvc_wrapper import SeedVCWrapper
+from .persona_palette.seedvc_wrapper import SeedVCWrapper, unload_seedvc_models
 
 
 CATEGORY = "PersonaPalette"
 DSP_STRENGTH = 5.0
 CONVERT_STYLE = False
+IO_ANY = io.Custom("*")
 IO_IRODORI_REF_CONFIG = io.Custom("IRODORI_REF_CONFIG")
 IO_IRODORI_V2_REF_CONFIG = io.Custom("IRODORI_V2_REF_CONFIG")
 
@@ -122,12 +123,46 @@ class IrodoriTTSRefConnector(io.ComfyNode):
         return io.NodeOutput(ref_config, ref_config)
 
 
+class UnloadPersonaPalette(io.ComfyNode):
+    @classmethod
+    def define_schema(cls):
+        return io.Schema(
+            node_id="UnloadPersonaPalette",
+            display_name="Unload PersonaPalette",
+            category=CATEGORY,
+            is_output_node=True,
+            inputs=[
+                io.Boolean.Input(
+                    "unload_now",
+                    default=False,
+                    tooltip="Toggle true and queue this node to unload the cached PersonaPalette models.",
+                ),
+                IO_ANY.Input("trigger", optional=True),
+            ],
+            outputs=[
+                IO_ANY.Output("trigger"),
+            ],
+        )
+
+    @classmethod
+    def execute(cls, unload_now, trigger=None):
+        if bool(unload_now):
+            unloaded = unload_seedvc_models()
+            if unloaded:
+                print("[PersonaPalette] Unloaded cached models and cleared device cache.")
+            else:
+                print("[PersonaPalette] No cached models were loaded; cleared device cache.")
+        return io.NodeOutput(trigger)
+
+
 NODE_CLASS_MAPPINGS = {
     "PersonaPalette": PersonaPalette,
     "IrodoriTTSRefConnector": IrodoriTTSRefConnector,
+    "UnloadPersonaPalette": UnloadPersonaPalette,
 }
 
 NODE_DISPLAY_NAME_MAPPINGS = {
     "PersonaPalette": "PersonaPalette",
     "IrodoriTTSRefConnector": "Irodori-TTS Ref Connector",
+    "UnloadPersonaPalette": "Unload PersonaPalette",
 }
