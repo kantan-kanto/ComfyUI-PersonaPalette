@@ -34,14 +34,17 @@ PersonaPaletteはTTSエンジンではありません。最終的な音声を仕
 
 このプロジェクトはPhase 1です。APIとpersonaマッピングはまだ実験段階です。
 
-現在のノードは次の2つです。
+現在のノードは次の3つです。
 
 ```text
 PersonaPalette
 Irodori-TTS Ref Connector
+Unload PersonaPalette
 ```
 
 `persona_ref_audio` を IrodoriTTS Sampler または IrodoriTTS-v2 Sampler の `ref_audio_config` 入力へ接続したい場合は、`Irodori-TTS Ref Connector` を使ってください。
+
+実行後にPersonaPaletteのキャッシュ済みモデルを明示的に解放したい場合は、`Unload PersonaPalette` を使ってください。
 
 ## PersonaPalette
 
@@ -98,6 +101,25 @@ persona軸は `-1.0` から `+1.0` まで指定できます。
 | --- | --- | --- |
 | `irodori_ref_config` | `IRODORI_REF_CONFIG` | IrodoriTTS Sampler用 |
 | `irodori_v2_ref_config` | `IRODORI_V2_REF_CONFIG` | IrodoriTTS-v2 Sampler用 |
+
+## Unload PersonaPalette
+
+`Unload PersonaPalette` は、ワークフロー実行後にPersonaPaletteのキャッシュ済みモデルメモリを解放するための任意のパススルーoutputノードです。
+
+`unload_now=true` にしてキューに入れると、キャッシュ済みのSeed-VCモデルをアンロードします。モデルを保持している方が2回目以降のPersonaPalette実行は速いため、他の作業のためにVRAMを空けたい場合だけ使ってください。
+
+入力:
+
+| 入力 | 型 | デフォルト | 説明 |
+| --- | --- | ---: | --- |
+| `unload_now` | BOOL | `False` | trueの場合、キャッシュ済みPersonaPaletteモデルをアンロード |
+| `trigger` | `*` | optional | 実行順を制御するためのパススルー入力 |
+
+出力:
+
+| 出力 | 型 | 説明 |
+| --- | --- | --- |
+| `trigger` | `*` | パススルー入力をそのまま返します |
 
 ## 最初に試す設定
 
