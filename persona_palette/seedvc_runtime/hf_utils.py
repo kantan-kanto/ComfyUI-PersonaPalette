@@ -1,4 +1,3 @@
-import os
 from pathlib import Path
 from huggingface_hub import hf_hub_download
 
@@ -15,8 +14,7 @@ def _local_repo_candidates(local_root, repo_id):
     return candidates
 
 
-def load_custom_model_from_hf(repo_id, model_filename="pytorch_model.bin", config_filename=None):
-    local_root = os.environ.get("PERSONAPALETTE_SEEDVC_MODEL_DIR")
+def load_custom_model_from_hf(repo_id, model_filename="pytorch_model.bin", config_filename=None, local_root=None):
     if local_root:
         for repo_dir in _local_repo_candidates(local_root, repo_id):
             local_model = repo_dir / model_filename
@@ -27,7 +25,7 @@ def load_custom_model_from_hf(repo_id, model_filename="pytorch_model.bin", confi
                 if local_config.is_file():
                     return str(local_model), str(local_config)
 
-    os.makedirs("./checkpoints", exist_ok=True)
+    Path("./checkpoints").mkdir(exist_ok=True)
     model_path = hf_hub_download(repo_id=repo_id, filename=model_filename, cache_dir="./checkpoints")
     if config_filename is None:
         return model_path

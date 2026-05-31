@@ -1,7 +1,7 @@
 [project]
 name = "comfyui-personapalette"
 description = "Create new character voices from existing audio by adjusting persona axes such as Youth, Brightness, Energy, Softness, and Composure. Designed for TTS, voice cloning, and reference-based speech synthesis workflows such as Irodori-TTS."
-version = "0.1.0"
+version = "0.1.1"
 license = {file = "LICENSE"}
 # classifiers = [
 #     # For OS-independent nodes (works on all operating systems)

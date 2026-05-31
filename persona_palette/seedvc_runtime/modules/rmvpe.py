@@ -1,5 +1,5 @@
 from io import BytesIO
-import os
+from pathlib import Path
 from typing import List, Optional, Tuple
 import numpy as np
 import torch
@@ -481,7 +481,7 @@ class MelSpectrogram(torch.nn.Module):
 
 
 class RMVPE:
-    def __init__(self, model_path: str, is_half, device=None, use_jit=False):
+    def __init__(self, model_path: str, is_half, device=None, use_jit=False, onnx_model_path=None):
         self.resample_kernel = {}
         self.resample_kernel = {}
         self.is_half = is_half
@@ -500,8 +500,9 @@ class RMVPE:
         if "privateuseone" in str(device):
             import onnxruntime as ort
 
+            rmvpe_onnx_path = onnx_model_path or Path(model_path).with_name("rmvpe.onnx")
             ort_session = ort.InferenceSession(
-                "%s/rmvpe.onnx" % os.environ["rmvpe_root"],
+                str(rmvpe_onnx_path),
                 providers=["DmlExecutionProvider"],
             )
             self.model = ort_session

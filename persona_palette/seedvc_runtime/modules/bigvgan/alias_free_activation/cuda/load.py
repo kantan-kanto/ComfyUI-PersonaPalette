@@ -7,13 +7,6 @@ import subprocess
 
 from torch.utils import cpp_extension
 
-"""
-Setting this param to a list has a problem of generating different compilation commands (with diferent order of architectures) and leading to recompilation of fused kernels. 
-Set it to empty stringo avoid recompilation and assign arch flags explicity in extra_cuda_cflags below
-"""
-os.environ["TORCH_CUDA_ARCH_LIST"] = ""
-
-
 def load():
     # Check if cuda 11 is installed for compute capability 8.0
     cc_flag = []

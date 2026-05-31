@@ -1,5 +1,6 @@
 import os
 import argparse
+from pathlib import Path
 import torch
 import yaml
 import soundfile as sf
@@ -20,11 +21,83 @@ dtype = torch.float16 if device.type == "cuda" else torch.float32
 vc_wrapper_v2 = None
 
 
+def _local_repo_candidates(local_root, repo_id):
+    owner, _, repo = repo_id.partition("/")
+    hf_root = Path(local_root) / "hf"
+    candidates = [
+        hf_root / repo_id.replace("/", "--"),
+        hf_root / repo,
+    ]
+    if owner:
+        candidates.append(hf_root / owner / repo)
+    return candidates
+
+
+def _find_local_repo_dir(local_root, repo_id):
+    if not local_root:
+        return None
+    for candidate in _local_repo_candidates(local_root, repo_id):
+        if candidate.is_dir():
+            return str(candidate)
+    return None
+
+
+def _set_cfg_value(cfg, key_path, value):
+    if value:
+        node = cfg
+        for key in key_path[:-1]:
+            node = node[key]
+        node[key_path[-1]] = value
+
+
+def _patch_local_model_paths(cfg, args):
+    model_dir = getattr(args, "model_dir", None)
+    whisper_small_path = getattr(args, "whisper_small_path", None) or _find_local_repo_dir(
+        model_dir,
+        "openai/whisper-small",
+    )
+    hubert_large_path = getattr(args, "hubert_large_path", None) or _find_local_repo_dir(
+        model_dir,
+        "facebook/hubert-large-ll60k",
+    )
+    bigvgan_path = getattr(args, "bigvgan_path", None) or _find_local_repo_dir(
+        model_dir,
+        "nvidia/bigvgan_v2_22khz_80band_256x",
+    )
+    _set_cfg_value(cfg, ("model_dir",), model_dir)
+    _set_cfg_value(
+        cfg,
+        ("content_extractor_narrow", "tokenizer_name"),
+        whisper_small_path,
+    )
+    _set_cfg_value(
+        cfg,
+        ("content_extractor_wide", "tokenizer_name"),
+        whisper_small_path,
+    )
+    _set_cfg_value(
+        cfg,
+        ("content_extractor_narrow", "ssl_model_name"),
+        hubert_large_path,
+    )
+    _set_cfg_value(
+        cfg,
+        ("content_extractor_wide", "ssl_model_name"),
+        hubert_large_path,
+    )
+    _set_cfg_value(
+        cfg,
+        ("vocoder", "pretrained_model_name_or_path"),
+        bigvgan_path,
+    )
+
+
 def load_v2_models(args):
     """Load V2 models using the wrapper from app.py"""
     from hydra.utils import instantiate
     from omegaconf import DictConfig
     cfg = DictConfig(yaml.safe_load(open("configs/v2/vc_wrapper.yaml", "r")))
+    _patch_local_model_paths(cfg, args)
     vc_wrapper = instantiate(cfg)
     vc_wrapper.load_checkpoints(ar_checkpoint_path=args.ar_checkpoint_path,
                                 cfm_checkpoint_path=args.cfm_checkpoint_path)
@@ -139,6 +212,16 @@ if __name__ == "__main__":
                         help="Path to custom checkpoint file")
     parser.add_argument("--cfm-checkpoint-path", type=str, default=None,
                         help="Path to custom checkpoint file")
+    parser.add_argument("--model-dir", type=str, default=None,
+                        help="Directory containing local Seed-VC model files")
+    parser.add_argument("--whisper-small-path", type=str, default=None,
+                        help="Local openai/whisper-small directory")
+    parser.add_argument("--hubert-large-path", type=str, default=None,
+                        help="Local facebook/hubert-large-ll60k directory")
+    parser.add_argument("--bigvgan-path", type=str, default=None,
+                        help="Local nvidia/bigvgan_v2_22khz_80band_256x directory")
+    parser.add_argument("--rmvpe-onnx-path", type=str, default=None,
+                        help="Local RMVPE ONNX model path for PrivateUseOne devices")
 
     args = parser.parse_args()
     main(args)

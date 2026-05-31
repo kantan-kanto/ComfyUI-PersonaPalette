@@ -34,8 +34,10 @@ class VoiceConversionWrapper(torch.nn.Module):
             ar: torch.nn.Module,
             style_encoder: torch.nn.Module,
             vocoder: torch.nn.Module,
+            model_dir: str = None,
             ):
         super(VoiceConversionWrapper, self).__init__()
+        self.model_dir = model_dir
         self.sr = sr
         self.hop_size = hop_size
         self.mel_fn = mel_fn
@@ -308,6 +310,7 @@ class VoiceConversionWrapper(torch.nn.Module):
             cfm_checkpoint_path = load_custom_model_from_hf(
                 repo_id=DEFAULT_REPO_ID,
                 model_filename=DEFAULT_CFM_CHECKPOINT,
+                local_root=self.model_dir,
             )
         else:
             print(f"Loading CFM checkpoint from {cfm_checkpoint_path}...")
@@ -315,6 +318,7 @@ class VoiceConversionWrapper(torch.nn.Module):
             ar_checkpoint_path = load_custom_model_from_hf(
                 repo_id=DEFAULT_REPO_ID,
                 model_filename=DEFAULT_AR_CHECKPOINT,
+                local_root=self.model_dir,
             )
         else:
             print(f"Loading AR checkpoint from {ar_checkpoint_path}...")
@@ -336,6 +340,7 @@ class VoiceConversionWrapper(torch.nn.Module):
         content_extractor_narrow_checkpoint_path = load_custom_model_from_hf(
             repo_id=DEFAULT_CE_REPO_ID,
             model_filename=DEFAULT_CE_NARROW_CHECKPOINT,
+            local_root=self.model_dir,
         )
         content_extractor_narrow_checkpoint = torch.load(content_extractor_narrow_checkpoint_path, map_location="cpu")
         self.content_extractor_narrow.load_state_dict(
@@ -345,6 +350,7 @@ class VoiceConversionWrapper(torch.nn.Module):
         content_extractor_wide_checkpoint_path = load_custom_model_from_hf(
             repo_id=DEFAULT_CE_REPO_ID,
             model_filename=DEFAULT_CE_WIDE_CHECKPOINT,
+            local_root=self.model_dir,
         )
         content_extractor_wide_checkpoint = torch.load(content_extractor_wide_checkpoint_path, map_location="cpu")
         self.content_extractor_wide.load_state_dict(
@@ -352,7 +358,12 @@ class VoiceConversionWrapper(torch.nn.Module):
         )
 
         # style encoder
-        style_encoder_checkpoint_path = load_custom_model_from_hf(DEFAULT_SE_REPO_ID, DEFAULT_SE_CHECKPOINT, config_filename=None)
+        style_encoder_checkpoint_path = load_custom_model_from_hf(
+            DEFAULT_SE_REPO_ID,
+            DEFAULT_SE_CHECKPOINT,
+            config_filename=None,
+            local_root=self.model_dir,
+        )
         style_encoder_checkpoint = torch.load(style_encoder_checkpoint_path, map_location="cpu")
         self.style_encoder.load_state_dict(style_encoder_checkpoint, strict=False)
 

@@ -1,6 +1,9 @@
 # ComfyUI-PersonaPalette
 [en | [ja](README.ja.md)]
 
+**Version:** 0.1.1
+**License:** GPL-3.0
+
 **PersonaPalette is a ComfyUI node set for creating character-voice references from existing audio.**
 
 It adjusts a source voice along five persona axes: `Youth`, `Brightness`, `Energy`, `Softness`, and `Composure`. The result is intended as reference audio for TTS, voice cloning, and reference-based speech synthesis workflows such as Irodori-TTS.
@@ -187,13 +190,14 @@ This repository vendors and adapts parts of Seed-VC. See [AUTHORS.md](AUTHORS.md
 
 ## Release Notes
 
-### v0.1.0
+See [CHANGELOG.md](CHANGELOG.md) for detailed version history.
 
-This release improves compatibility with newer Python package and CUDA environments, and adds an optional `Unload PersonaPalette` node for explicitly releasing cached model memory after use.
+### Current Version: v0.1.1
+
+This release improves ComfyUI Registry compatibility by replacing Seed-VC environment-variable runtime configuration with explicit local model path injection.
 
 Highlights:
 
-- Fixed BigVGAN loading with newer `huggingface_hub` versions.
-- Fixed a CUDA/FP16 dtype mismatch in Seed-VC CFM inference.
-- Added `Unload PersonaPalette` for manual model unload and VRAM cleanup.
-- Removed an unused environment-variable flag for `convert_style`.
+- Removed environment variable reads and writes flagged by Registry scanning.
+- Preserved local Seed-VC model loading through `ComfyUI/models/seedvc/`.
+- Preserved BigVGAN `huggingface_hub` compatibility and CUDA/FP16 CFM dtype handling.

@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.1.1
+
+### Fixed
+
+- Replaced Seed-VC environment-variable based runtime configuration with explicit local model path injection for ComfyUI Registry compatibility.
+- Removed environment variable reads and writes from the bundled Seed-VC runtime paths flagged by Registry scanning.
+- Preserved local Seed-VC model loading, BigVGAN `huggingface_hub` compatibility, and CUDA/FP16 CFM dtype handling.
+
 ## v0.1.0
 
 ### Added

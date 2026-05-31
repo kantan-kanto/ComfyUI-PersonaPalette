@@ -13,12 +13,6 @@ from .audio_utils import AudioData, save_audio_to_temp_wav
 
 
 _SEEDVC_EXECUTION_LOCK = threading.RLock()
-_SEEDVC_ENV_KEYS = (
-    "PERSONAPALETTE_SEEDVC_MODEL_DIR",
-    "PERSONAPALETTE_WHISPER_SMALL_PATH",
-    "PERSONAPALETTE_HUBERT_LARGE_PATH",
-    "PERSONAPALETTE_BIGVGAN_PATH",
-)
 
 
 def _empty_torch_device_caches():
@@ -74,6 +68,11 @@ class SeedVCWrapper:
         args = SimpleNamespace(
             ar_checkpoint_path=str(self._v2_file("ar_base.pth")),
             cfm_checkpoint_path=str(self._v2_file("cfm_small.pth")),
+            model_dir=str(self.model_dir),
+            whisper_small_path=str(self._find_hf_repo_dir("openai/whisper-small")),
+            hubert_large_path=str(self._find_hf_repo_dir("facebook/hubert-large-ll60k")),
+            bigvgan_path=str(self._find_hf_repo_dir("nvidia/bigvgan_v2_22khz_80band_256x")),
+            rmvpe_onnx_path=str(self.model_dir / "rmvpe.onnx"),
             diffusion_steps=int(diffusion_steps),
             length_adjust=1.0,
             compile=False,
@@ -100,11 +99,9 @@ class SeedVCWrapper:
 
             with _SEEDVC_EXECUTION_LOCK:
                 old_cwd = os.getcwd()
-                old_env = {key: os.environ.get(key) for key in _SEEDVC_ENV_KEYS}
                 sys.path.insert(0, str(runtime_root))
                 try:
                     os.chdir(runtime_root)
-                    self._set_local_hf_env()
                     from inference_v2 import convert_voice_v2
 
                     converted = convert_voice_v2(source_path, target_path, args)
@@ -114,7 +111,6 @@ class SeedVCWrapper:
                         sys.path.remove(str(runtime_root))
                     except ValueError:
                         pass
-                    self._restore_env(old_env)
 
         if converted is None:
             raise RuntimeError("Seed-VC returned no audio.")
@@ -136,26 +132,6 @@ class SeedVCWrapper:
     @staticmethod
     def _runtime_root() -> Path:
         return Path(__file__).resolve().parent / "seedvc_runtime"
-
-    def _set_local_hf_env(self):
-        os.environ.setdefault("PERSONAPALETTE_SEEDVC_MODEL_DIR", str(self.model_dir))
-        whisper_dir = self._find_hf_repo_dir("openai/whisper-small")
-        hubert_dir = self._find_hf_repo_dir("facebook/hubert-large-ll60k")
-        bigvgan_dir = self._find_hf_repo_dir("nvidia/bigvgan_v2_22khz_80band_256x")
-        if whisper_dir.is_dir():
-            os.environ.setdefault("PERSONAPALETTE_WHISPER_SMALL_PATH", str(whisper_dir))
-        if hubert_dir.is_dir():
-            os.environ.setdefault("PERSONAPALETTE_HUBERT_LARGE_PATH", str(hubert_dir))
-        if bigvgan_dir.is_dir():
-            os.environ.setdefault("PERSONAPALETTE_BIGVGAN_PATH", str(bigvgan_dir))
-
-    @staticmethod
-    def _restore_env(old_env: dict[str, str | None]):
-        for key, value in old_env.items():
-            if value is None:
-                os.environ.pop(key, None)
-            else:
-                os.environ[key] = value
 
     def _hf_repo_candidates(self, repo_id: str):
         owner, _, repo = repo_id.partition("/")
