@@ -22,7 +22,7 @@ PersonaPaletteはTTSエンジンではありません。最終的な音声を仕
 | [F2_surprise_regular_33.wav](examples/F2_surprise_regular_33.wav) | サンプルワークフローで使用した入力音声 |
 | [new_reference_voice_00001_.mp3](examples/new_reference_voice_00001_.mp3) | 入力音声からPersonaPaletteで生成した出力音声 |
 
-このサンプルでは、`LoadAudio` を `PersonaPalette` に接続し、`persona_ref_audio` とDSPプレビューをMP3として保存しています。読み込んだワークフローで音声ファイルが見つからない場合は、`LoadAudio` ノードで `examples/F2_surprise_regular_33.wav` を手動で読み込んでください。このワークフローは `diffusion_steps = 50` なので、Seed-VCのモデルファイルが必要です。同梱の生成結果は、現在のDSPになる前のv0.1.xで作成したものです。
+このサンプルでは、`LoadAudio` を `PersonaPalette` に接続し、`persona_ref_audio` とDSPプレビューをMP3として保存しています。読み込んだワークフローで音声ファイルが見つからない場合は、`LoadAudio` ノードで `examples/F2_surprise_regular_33.wav` を手動で読み込んでください。設定は `Youth = 0.3`、`Brightness = 0.6`、`Energy = 0.6`、`diffusion_steps = 0` なので、Seed-VCのモデルファイルなしで実行できます。
 
 ### サンプル音声の帰属表示
 

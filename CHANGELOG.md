@@ -10,6 +10,7 @@
   - `Softness` relaxes the voice toward `+1` and makes it clearer toward `-1`, replacing the strong high-frequency cut and boost.
 - With all axes at `0`, the DSP leaves the audio unchanged apart from mixing it to mono. Otherwise the result keeps the loudness of the source, lowered only when needed to avoid clipping.
 - `diffusion_steps` now defaults to `0` in newly added nodes. Saved workflows keep their value and still use Seed-VC.
+- The sample workflow and its generated audio use the new DSP with `diffusion_steps = 0`, so the sample runs without the Seed-VC model files.
 - `metadata_json` lists the new DSP values, no longer has `dsp_strength`, and shows whether Seed-VC was bypassed.
 
 ### Added

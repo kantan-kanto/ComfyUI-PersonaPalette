@@ -25,7 +25,7 @@ The `examples` directory includes a small PersonaPalette workflow with the sourc
 | [F2_surprise_regular_33.wav](examples/F2_surprise_regular_33.wav) | Source voice used by the sample workflow |
 | [new_reference_voice_00001_.mp3](examples/new_reference_voice_00001_.mp3) | PersonaPalette output generated from the source voice |
 
-The sample connects `LoadAudio` to `PersonaPalette`, then saves both `persona_ref_audio` and the DSP preview as MP3 files. If the imported workflow cannot find the audio file in your ComfyUI input directory, load `examples/F2_surprise_regular_33.wav` manually in the `LoadAudio` node. The workflow uses `diffusion_steps = 50`, so it needs the Seed-VC model files, and the bundled result was generated with v0.1.x, before the current DSP.
+The sample connects `LoadAudio` to `PersonaPalette`, then saves both `persona_ref_audio` and the DSP preview as MP3 files. If the imported workflow cannot find the audio file in your ComfyUI input directory, load `examples/F2_surprise_regular_33.wav` manually in the `LoadAudio` node. It uses `Youth = 0.3`, `Brightness = 0.6`, `Energy = 0.6`, and `diffusion_steps = 0`, so it runs without the Seed-VC model files.
 
 ### Sample Audio Attribution
 
