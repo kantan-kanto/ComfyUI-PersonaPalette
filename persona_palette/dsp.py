@@ -1,361 +1,316 @@
-from dataclasses import dataclass, asdict
+"""Persona DSP: edits the source waveform directly instead of re-synthesizing it.
 
+Pitch, intonation and tempo move whole pitch periods of the original waveform
+(PSOLA), Youth resamples it, and tone changes are filters. With every axis at
+0 the waveform is returned unchanged.
+"""
+
+import math
+from dataclasses import asdict, dataclass
+from fractions import Fraction
+
+import numpy as np
 import torch
-import torch.nn.functional as F
 import torchaudio.functional as AF
 
-from .audio_utils import AudioData, mono, peak_clip, time_stretch_linear
+from .audio_utils import AudioData, mono, peak_clip
+
+F0_MIN_HZ = 80.0
+F0_MAX_HZ = 900.0
+FRAME_SEC = 0.005
+MAX_INTONATION_DEVIATION = 0.7  # natural-log F0, about one octave
+_EPS = 1e-6
 
 
 @dataclass
 class DspParams:
+    voice_scale: float = 1.0
     pitch_shift_semitones: float = 0.0
-    formant_shift_ratio: float = 0.0
-    high_shelf_6k_db: float = 0.0
-    presence_3k_db: float = 0.0
-    spectral_tilt_db_per_oct: float = 0.0
+    intonation_scale: float = 1.0
     tempo_ratio: float = 1.0
-    loudness_gain_db: float = 0.0
-    compressor_ratio: float = 1.0
-    compressor_threshold_dbfs: float = -18.0
-    compressor_mix: float = 0.0
-    transient_emphasis: float = 0.0
-    attack_smoothing: float = 0.0
-    air_band_10k_db: float = 0.0
-    breath_noise_blend: float = 0.0
-    denoise_amount: float = 0.0
-    f0_deviation_scale: float = 1.0
-    tail_deemphasis_db: float = 0.0
-    tail_shorten_ratio: float = 1.0
+    spectral_tilt_db_per_oct: float = 0.0
+    relaxed_voice_db: float = 0.0
+    breath_noise: float = 0.0
 
     def to_dict(self) -> dict:
         return asdict(self)
 
+    def needs_period_edit(self) -> bool:
+        return any(
+            abs(value) > _EPS
+            for value in (
+                self.voice_scale - 1.0,
+                self.pitch_shift_semitones,
+                self.intonation_scale - 1.0,
+                self.tempo_ratio - 1.0,
+            )
+        )
 
-def build_dsp_params(axes: dict, strength: float = 1.0) -> DspParams:
-    strength = max(0.0, float(strength))
-    youth = float(axes.get("youth", 0.0)) * strength
-    youth_positive = max(0.0, youth) * 0.4
-    youth_negative = min(0.0, youth)
-    youth = youth_positive + youth_negative
-    brightness = float(axes.get("brightness", 0.0)) * strength
-    energy = float(axes.get("energy", 0.0)) * strength
-    energy_positive = max(0.0, energy) * 0.5
-    energy_negative = min(0.0, energy)
-    softness = float(axes.get("softness", 0.0)) * strength
-    composure = float(axes.get("composure", 0.0)) * strength
-    composure_positive = max(0.0, composure)
-    composure_tempo = (
-        -0.015 - composure_positive * 0.015
-        if composure > 0.0
-        else -composure * 0.02
-    )
-    composure_transient = (
-        0.05 + composure_positive * 0.10
-        if composure > 0.0
-        else composure * 0.10
-    )
+    def needs_tone_edit(self) -> bool:
+        return any(
+            abs(value) > _EPS
+            for value in (self.spectral_tilt_db_per_oct, self.relaxed_voice_db, self.breath_noise)
+        )
 
-    params = DspParams(
-        pitch_shift_semitones=youth * 1.0,
-        formant_shift_ratio=youth * 0.01,
-        high_shelf_6k_db=brightness * 0.8 + softness * -2.0,
-        presence_3k_db=brightness * 0.3 + softness * -1.0 + composure * 1.5,
-        spectral_tilt_db_per_oct=softness * -1.2,
-        tempo_ratio=1.0 + energy_positive * 0.025 + energy_negative * 0.01 + composure_tempo,
-        loudness_gain_db=energy_positive * 1.0 + energy_negative * 0.6,
-        compressor_ratio=1.0 + energy_positive * 1.0,
-        compressor_threshold_dbfs=-18.0,
-        compressor_mix=max(0.0, energy_positive * 0.35),
-        transient_emphasis=energy_positive * 0.12 + energy_negative * 0.05 + brightness * 0.05 + composure_transient,
-        attack_smoothing=max(0.0, -brightness * 0.03),
-        air_band_10k_db=0.0,
-        breath_noise_blend=0.0,
-        denoise_amount=max(0.0, (composure - 0.3) * 0.08),
-        f0_deviation_scale=1.0 - composure * 0.10,
-        tail_deemphasis_db=energy_positive * 1.0 + energy_negative * 4.0,
-        tail_shorten_ratio=1.0 - min(0.12, composure_positive * 0.03),
-    )
 
-    return params
+@dataclass
+class PitchTrack:
+    voiced: np.ndarray
+    log_f0: np.ndarray  # smoothed, interpolated through unvoiced frames
+    deviation: np.ndarray  # distance from the speaker's mean, clipped
+    hop: float  # samples per frame
+
+    def frame(self, sample: float) -> int:
+        return min(len(self.voiced) - 1, max(0, int(round(sample / self.hop))))
+
+
+def build_dsp_params(axes: dict) -> DspParams:
+    values = {
+        name: max(-1.0, min(1.0, float(axes.get(name, 0.0))))
+        for name in ("youth", "brightness", "energy", "softness", "composure")
+    }
+    youth, brightness, energy, softness, composure = values.values()
+
+    def ratio(value: float, plus: float, minus: float) -> float:
+        return (plus if value >= 0 else minus) ** abs(value)
+
+    return DspParams(
+        voice_scale=1.08**youth,
+        pitch_shift_semitones=energy * 0.7,
+        intonation_scale=max(
+            0.6,
+            min(1.5, ratio(brightness, 1.15, 0.87) * ratio(energy, 1.25, 0.8) * ratio(composure, 0.8, 1.2)),
+        ),
+        tempo_ratio=ratio(energy, 1.06, 0.97) * ratio(composure, 0.94, 1.10),
+        spectral_tilt_db_per_oct=max(
+            -2.0,
+            min(2.0, brightness + energy * (0.8 if energy >= 0 else 1.0) + max(0.0, -softness)),
+        ),
+        relaxed_voice_db=max(0.0, softness) * 7.0,
+        breath_noise=max(0.0, -energy) * 0.2,
+    )
 
 
 def apply_persona_dsp(audio: AudioData, params: DspParams) -> AudioData:
-    result = mono(audio)
-    result = _denoise(result, params.denoise_amount)
-    result = _pitch_formant_shift_approx(result, params.pitch_shift_semitones, params.formant_shift_ratio)
-    result = time_stretch_linear(result, params.tempo_ratio)
-    result = _shorten_segment_tails(result, params.tail_shorten_ratio)
-    result = _fft_tone(result, params)
-    result = _transient_process(result, params.transient_emphasis, params.attack_smoothing)
-    result = _compress(result, params.compressor_threshold_dbfs, params.compressor_ratio, params.compressor_mix)
-    result = _breath_noise(result, params.breath_noise_blend)
-    result = _gain(result, params.loudness_gain_db)
-    result = _tail_deemphasis(result, params.tail_deemphasis_db)
-    return peak_clip(result)
+    source = mono(audio)
+    period_edit = params.needs_period_edit()
+    if not period_edit and not params.needs_tone_edit():
+        return source
+
+    sample_rate = source.sample_rate
+    samples = source.waveform[0].numpy().astype(np.float64)
+    track = None
+    if period_edit or params.relaxed_voice_db > _EPS:
+        track = _track_pitch(samples, sample_rate)
+
+    result = samples
+    if period_edit:
+        result = _edit_periods(samples, sample_rate, track, params)
+    if params.needs_tone_edit():
+        result = _edit_tone(result, sample_rate, track, params)
+    result = _match_loudness(result, samples, sample_rate)
+    waveform = torch.from_numpy(result.astype(np.float32)).unsqueeze(0)
+    return peak_clip(AudioData(waveform=waveform, sample_rate=sample_rate))
 
 
-def _denoise(audio: AudioData, amount: float) -> AudioData:
-    if amount <= 0:
-        return audio
-    kernel = max(3, int(audio.sample_rate * 0.001) | 1)
-    smoothed = F.avg_pool1d(audio.waveform.unsqueeze(0), kernel_size=kernel, stride=1, padding=kernel // 2).squeeze(0)
-    waveform = audio.waveform * (1.0 - amount) + smoothed * amount
-    return AudioData(waveform=waveform, sample_rate=audio.sample_rate)
+def _detect_f0(samples: np.ndarray, sample_rate: int) -> np.ndarray:
+    """F0 in Hz every FRAME_SEC, 0 where unvoiced."""
+    try:
+        import pyworld
+    except ImportError as exc:
+        raise RuntimeError(
+            "PersonaPalette needs the pyworld package. "
+            "Install PersonaPalette requirements in the ComfyUI Python environment."
+        ) from exc
 
-
-def _pitch_formant_shift_approx(audio: AudioData, semitones: float, formant_ratio: float) -> AudioData:
-    if abs(semitones) < 1e-4 and abs(formant_ratio) < 1e-4:
-        return audio
-    samples = audio.waveform.shape[-1]
-
-    pitched = audio.waveform
-    if abs(semitones) >= 1e-4:
-        pitched = AF.pitch_shift(pitched, sample_rate=audio.sample_rate, n_steps=semitones)
-        if pitched.shape[-1] < samples:
-            pitched = F.pad(pitched, (0, samples - pitched.shape[-1]))
-        elif pitched.shape[-1] > samples:
-            pitched = pitched[:, :samples]
-
-    if abs(formant_ratio) > 1e-4:
-        pitched = _formant_shift_envelope(pitched, audio.sample_rate, formant_ratio)
-    return AudioData(waveform=pitched, sample_rate=audio.sample_rate)
-
-
-def _formant_shift_envelope(waveform: torch.Tensor, sample_rate: int, formant_ratio: float) -> torch.Tensor:
-    samples = waveform.shape[-1]
-    if samples < 32:
-        return waveform
-
-    shift = max(0.70, min(1.30, 1.0 + float(formant_ratio)))
-    target_window = max(512, int(round(sample_rate * 0.046)))
-    n_fft = min(4096, 2 ** int((target_window - 1).bit_length()))
-    if samples < n_fft:
-        n_fft = 2 ** int(max(5, samples - 1).bit_length())
-    hop_length = max(1, n_fft // 4)
-    win_length = n_fft
-    window = torch.hann_window(win_length, dtype=waveform.dtype, device=waveform.device)
-
-    stft = torch.stft(
-        waveform,
-        n_fft=n_fft,
-        hop_length=hop_length,
-        win_length=win_length,
-        window=window,
-        center=True,
-        return_complex=True,
+    f0, _ = pyworld.harvest(
+        np.ascontiguousarray(samples),
+        sample_rate,
+        f0_floor=F0_MIN_HZ,
+        f0_ceil=F0_MAX_HZ,
+        frame_period=FRAME_SEC * 1000.0,
     )
+    return f0
 
-    magnitude = stft.abs().clamp_min(1e-7)
-    log_magnitude = torch.log(magnitude)
-    envelope = _smooth_frequency_envelope(log_magnitude, sample_rate, n_fft).exp().clamp_min(1e-7)
 
-    bins = envelope.shape[-2]
-    source_positions = torch.arange(bins, dtype=waveform.dtype, device=waveform.device) / shift
-    shifted_envelope = _sample_frequency_envelope(envelope, source_positions)
-    formant_gain = (shifted_envelope / envelope).clamp(0.5, 2.0)
-    formant_gain = 1.0 + (formant_gain - 1.0) * 0.35
+def _track_pitch(samples: np.ndarray, sample_rate: int) -> PitchTrack:
+    from scipy.ndimage import gaussian_filter1d, median_filter
 
-    shifted = stft * formant_gain
-    return torch.istft(
-        shifted,
-        n_fft=n_fft,
-        hop_length=hop_length,
-        win_length=win_length,
-        window=window,
-        center=True,
-        length=samples,
+    f0 = _detect_f0(samples, sample_rate)
+    for index in np.flatnonzero(f0 > 0):
+        window = f0[max(0, index - 60) : index + 61]
+        distance = 12.0 * math.log2(f0[index] / np.median(window[window > 0]))
+        if distance < -7.0 and abs(distance + 12.0) < 5.0:
+            f0[index] *= 2.0  # one octave too low
+
+    voiced = f0 > 0
+    if not voiced.any():
+        zeros = np.zeros(len(f0))
+        return PitchTrack(voiced, zeros + math.log(200.0), zeros, sample_rate * FRAME_SEC)
+    frames = np.arange(len(f0))
+    log_f0 = np.interp(frames, frames[voiced], np.log(f0[voiced]))
+    log_f0 = gaussian_filter1d(median_filter(log_f0, 9), 8)
+    deviation = np.clip(
+        log_f0 - np.log(f0[voiced]).mean(), -MAX_INTONATION_DEVIATION, MAX_INTONATION_DEVIATION
     )
+    return PitchTrack(voiced, log_f0, deviation, sample_rate * FRAME_SEC)
 
 
-def _smooth_frequency_envelope(log_magnitude: torch.Tensor, sample_rate: int, n_fft: int) -> torch.Tensor:
-    bins = log_magnitude.shape[-2]
-    hz_per_bin = sample_rate / n_fft
-    kernel = int(round(700.0 / max(hz_per_bin, 1.0))) | 1
-    kernel = max(9, min(kernel, bins if bins % 2 == 1 else bins - 1))
-    if kernel < 3:
-        return log_magnitude
-
-    flattened = log_magnitude.movedim(-2, -1).reshape(-1, 1, bins)
-    smoothed = F.avg_pool1d(flattened, kernel_size=kernel, stride=1, padding=kernel // 2)
-    return smoothed.reshape(*log_magnitude.movedim(-2, -1).shape).movedim(-1, -2)
-
-
-def _sample_frequency_envelope(envelope: torch.Tensor, positions: torch.Tensor) -> torch.Tensor:
-    max_index = envelope.shape[-2] - 1
-    positions = positions.clamp(0.0, float(max_index))
-    lower = positions.floor().to(dtype=torch.long)
-    upper = torch.clamp(lower + 1, max=max_index)
-    weight = (positions - lower.to(dtype=positions.dtype)).view(1, -1, 1)
-
-    lower_values = envelope.index_select(-2, lower)
-    upper_values = envelope.index_select(-2, upper)
-    return lower_values * (1.0 - weight) + upper_values * weight
-
-
-def _fft_tone(audio: AudioData, params: DspParams) -> AudioData:
-    waveform = audio.waveform
-    samples = waveform.shape[-1]
-    freqs = torch.fft.rfftfreq(samples, d=1.0 / audio.sample_rate)
-    response_db = torch.zeros_like(freqs)
-
-    response_db += torch.clamp((freqs - 6000.0) / 4000.0, 0.0, 1.0) * params.high_shelf_6k_db
-    response_db += torch.exp(-0.5 * ((freqs - 3000.0) / 1000.0) ** 2) * params.presence_3k_db
-    response_db += torch.exp(-0.5 * ((freqs - 10000.0) / 2500.0) ** 2) * params.air_band_10k_db
-
-    safe_freqs = torch.clamp(freqs, min=125.0)
-    octaves = torch.log2(safe_freqs / 1000.0)
-    response_db += octaves * params.spectral_tilt_db_per_oct
-
-    gain = torch.pow(10.0, response_db / 20.0)
-    spectrum = torch.fft.rfft(waveform, dim=-1)
-    processed = torch.fft.irfft(spectrum * gain, n=samples, dim=-1)
-    return AudioData(waveform=processed, sample_rate=audio.sample_rate)
-
-
-def _transient_process(audio: AudioData, emphasis: float, smoothing: float) -> AudioData:
-    if abs(emphasis) < 1e-4 and smoothing <= 0:
-        return audio
-    kernel = max(3, int(audio.sample_rate * 0.003) | 1)
-    smooth = F.avg_pool1d(audio.waveform.unsqueeze(0), kernel_size=kernel, stride=1, padding=kernel // 2).squeeze(0)
-    transient = audio.waveform - smooth
-    waveform = smooth * smoothing + audio.waveform * (1.0 - smoothing)
-    waveform = waveform + transient * emphasis
-    return AudioData(waveform=waveform, sample_rate=audio.sample_rate)
-
-
-def _compress(audio: AudioData, threshold_dbfs: float, ratio: float, mix: float) -> AudioData:
-    if mix <= 0 or ratio <= 1.0:
-        return audio
-    eps = 1e-7
-    abs_wave = audio.waveform.abs().clamp_min(eps)
-    db = 20.0 * torch.log10(abs_wave)
-    over = torch.clamp(db - threshold_dbfs, min=0.0)
-    gain_reduction_db = over * (1.0 - 1.0 / ratio)
-    gain = torch.pow(10.0, -gain_reduction_db / 20.0)
-    compressed = audio.waveform * gain
-    waveform = audio.waveform * (1.0 - mix) + compressed * mix
-    return AudioData(waveform=waveform, sample_rate=audio.sample_rate)
-
-
-def _breath_noise(audio: AudioData, blend: float) -> AudioData:
-    if blend <= 0:
-        return audio
-    noise = torch.randn_like(audio.waveform) * audio.waveform.abs().mean().clamp_min(0.005)
-    noise_audio = AudioData(waveform=noise, sample_rate=audio.sample_rate)
-    airy = _fft_tone(noise_audio, DspParams(high_shelf_6k_db=6.0, air_band_10k_db=4.0))
-    return AudioData(waveform=audio.waveform + airy.waveform * blend, sample_rate=audio.sample_rate)
-
-
-def _gain(audio: AudioData, db: float) -> AudioData:
-    if abs(db) < 1e-4:
-        return audio
-    return AudioData(waveform=audio.waveform * (10.0 ** (db / 20.0)), sample_rate=audio.sample_rate)
-
-
-def _tail_deemphasis(audio: AudioData, db: float, tail_ratio: float = 0.50) -> AudioData:
-    if abs(db) < 1e-4:
-        return audio
-    samples = audio.waveform.shape[-1]
-    segments = _detect_voice_segments(audio.waveform, audio.sample_rate)
-    if not segments:
-        segments = [(0, samples)]
-
-    waveform = audio.waveform.clone()
-    for segment_start, segment_end in segments:
-        segment_samples = segment_end - segment_start
-        if segment_samples <= 0:
+def _find_period_marks(samples: np.ndarray, sample_rate: int, track: PitchTrack) -> np.ndarray:
+    """Period boundaries: waveform-similarity tracking when voiced, fixed steps otherwise."""
+    total = len(samples)
+    step = max(1, int(track.hop))
+    marks = [0]
+    while marks[-1] < total - 1:
+        mark = marks[-1]
+        frame = track.frame(mark)
+        if not track.voiced[frame]:
+            marks.append(mark + step)
             continue
-        tail_samples = max(1, int(round(segment_samples * tail_ratio)))
-        tail_start = max(segment_start, segment_end - tail_samples)
-        tail_len = segment_end - tail_start
-
-        curve = torch.linspace(0.0, 1.0, tail_len, dtype=audio.waveform.dtype, device=audio.waveform.device)
-        curve = curve * curve * (3.0 - 2.0 * curve)
-        gain_db = curve * db
-        gain = torch.pow(10.0, gain_db / 20.0).unsqueeze(0)
-
-        waveform[..., tail_start:segment_end] = waveform[..., tail_start:segment_end] * gain
-    return AudioData(waveform=waveform, sample_rate=audio.sample_rate)
-
-
-def _shorten_segment_tails(audio: AudioData, shorten_ratio: float, tail_ratio: float = 0.30) -> AudioData:
-    if shorten_ratio >= 0.999:
-        return audio
-    shorten_ratio = max(0.75, min(1.0, float(shorten_ratio)))
-    samples = audio.waveform.shape[-1]
-    segments = _detect_voice_segments(audio.waveform, audio.sample_rate)
-    if not segments:
-        segments = [(0, samples)]
-
-    pieces = []
-    cursor = 0
-    for segment_start, segment_end in segments:
-        segment_start = max(cursor, segment_start)
-        segment_end = max(segment_start, segment_end)
-        segment_samples = segment_end - segment_start
-        if segment_samples <= 0:
+        period = sample_rate / math.exp(track.log_f0[frame])
+        half = int(period / 2)
+        low, high = int(period * 0.85), int(period * 1.15) + 1
+        if mark < half or mark + high + half >= total:
+            marks.append(mark + int(period))
             continue
-
-        tail_samples = max(1, int(round(segment_samples * tail_ratio)))
-        tail_start = max(segment_start, segment_end - tail_samples)
-        if tail_start > cursor:
-            pieces.append(audio.waveform[..., cursor:tail_start])
-
-        tail = audio.waveform[..., tail_start:segment_end]
-        if tail.shape[-1] >= 4:
-            target_tail_samples = max(1, int(round(tail.shape[-1] * shorten_ratio)))
-            tail = F.interpolate(
-                tail.unsqueeze(0),
-                size=target_tail_samples,
-                mode="linear",
-                align_corners=False,
-            ).squeeze(0)
-        pieces.append(tail)
-        cursor = segment_end
-
-    if cursor < samples:
-        pieces.append(audio.waveform[..., cursor:])
-    if not pieces:
-        return audio
-    return AudioData(waveform=torch.cat(pieces, dim=-1), sample_rate=audio.sample_rate)
+        current = samples[mark - half : mark + half]
+        candidates = np.lib.stride_tricks.sliding_window_view(
+            samples[mark + low - half : mark + high + half], 2 * half
+        )
+        energy = np.sqrt((candidates**2).sum(axis=1) * (current @ current)) + 1e-9
+        marks.append(mark + low + int(np.argmax((candidates @ current) / energy)))
+    return np.asarray(marks)
 
 
-def _detect_voice_segments(waveform: torch.Tensor, sample_rate: int) -> list[tuple[int, int]]:
-    mono_wave = waveform.mean(dim=0, keepdim=True)
-    frame_size = max(1, int(round(sample_rate * 0.02)))
-    hop_size = max(1, int(round(sample_rate * 0.01)))
-    if mono_wave.shape[-1] < frame_size:
-        return [(0, mono_wave.shape[-1])]
+def _edit_periods(
+    samples: np.ndarray, sample_rate: int, track: PitchTrack, params: DspParams
+) -> np.ndarray:
+    # Youth: resampling moves pitch and formants together; the length it
+    # changes is given back by the tempo of the period edit.
+    scale = Fraction(params.voice_scale).limit_denominator(1000)
+    marks = _find_period_marks(samples, sample_rate, track)
+    result = _psola(
+        samples,
+        track,
+        marks,
+        params.pitch_shift_semitones,
+        params.intonation_scale,
+        params.tempo_ratio / float(scale),
+    )
+    if scale != 1:
+        from scipy.signal import resample_poly
 
-    frames = mono_wave.unfold(-1, frame_size, hop_size)
-    rms = torch.sqrt(torch.mean(frames.pow(2), dim=-1) + 1e-9).squeeze(0)
-    peak = rms.max().item()
-    if peak <= 1e-5:
-        return []
+        result = resample_poly(result, scale.denominator, scale.numerator)
+    return result
 
-    threshold = max(peak * 0.08, 0.003)
-    voiced = rms > threshold
-    min_gap_frames = max(1, int(round(0.12 / 0.01)))
-    min_segment_frames = max(1, int(round(0.18 / 0.01)))
 
-    segments = []
-    start_frame = None
-    last_voiced_frame = None
-    for index, is_voiced in enumerate(voiced.tolist()):
-        if is_voiced:
-            if start_frame is None:
-                start_frame = index
-            last_voiced_frame = index
-        elif start_frame is not None and last_voiced_frame is not None:
-            if index - last_voiced_frame > min_gap_frames:
-                if last_voiced_frame - start_frame + 1 >= min_segment_frames:
-                    segments.append((start_frame * hop_size, min(mono_wave.shape[-1], last_voiced_frame * hop_size + frame_size)))
-                start_frame = None
-                last_voiced_frame = None
+def _psola(
+    samples: np.ndarray,
+    track: PitchTrack,
+    marks: np.ndarray,
+    semitones: float,
+    intonation: float,
+    tempo: float,
+) -> np.ndarray:
+    length = int(len(samples) / tempo)
+    margin = int(np.diff(marks).max()) + 1
+    # Run past the end on silence so that the last real period is complete.
+    samples = np.pad(samples, (0, 2 * margin))
+    marks = np.concatenate((marks, marks[-1] + margin * np.arange(1, 5)))
+    output = np.zeros(length + 3 * margin)
+    weight = np.zeros(length + 3 * margin)
+    pitch = semitones * math.log(2.0) / 12.0
+    position = 0.0
+    while position < length + margin:
+        source = position * tempo
+        index = int(np.clip(np.searchsorted(marks, source), 1, len(marks) - 2))
+        if abs(marks[index - 1] - source) < abs(marks[index] - source):
+            index -= 1
+        mark = marks[index]
+        left = mark - marks[index - 1] if index else 0
+        right = marks[index + 1] - mark
+        window = np.concatenate(
+            (
+                0.5 - 0.5 * np.cos(np.pi * np.arange(left) / max(left, 1)),
+                0.5 + 0.5 * np.cos(np.pi * np.arange(right) / right),
+            )
+        )
+        grain = samples[mark - left : mark + right]
+        window = window[: len(grain)]
+        start = int(round(position)) - left
+        skip = max(0, -start)
+        stop = min(start + len(grain), len(output))
+        count = stop - start
+        output[start + skip : stop] += (grain * window)[skip:count]
+        weight[start + skip : stop] += window[skip:count]
 
-    if start_frame is not None and last_voiced_frame is not None:
-        if last_voiced_frame - start_frame + 1 >= min_segment_frames:
-            segments.append((start_frame * hop_size, min(mono_wave.shape[-1], last_voiced_frame * hop_size + frame_size)))
+        frame = track.frame(mark)
+        if track.voiced[frame]:
+            position += right / math.exp((intonation - 1.0) * track.deviation[frame] + pitch)
+        else:
+            position += right
+    return (output / np.maximum(weight, 0.5))[:length]
 
-    return segments
+
+def _edit_tone(
+    samples: np.ndarray, sample_rate: int, track: PitchTrack | None, params: DspParams
+) -> np.ndarray:
+    from scipy.ndimage import gaussian_filter1d
+    from scipy.signal import istft, stft
+
+    n_fft = 2 ** round(math.log2(sample_rate * 0.043))
+    options = {"fs": sample_rate, "nperseg": n_fft, "noverlap": n_fft * 3 // 4}
+    freqs, times, spectrum = stft(samples, **options)
+    gain_db = (
+        params.spectral_tilt_db_per_oct * np.log2(np.clip(freqs, 200.0, 10000.0) / 1000.0)
+    )[:, None] * np.ones((1, len(times)))
+    if params.relaxed_voice_db > _EPS:
+        gain_db += params.relaxed_voice_db * _relaxed_voice_curve(freqs, times, track, params)
+    gain = 10.0 ** (gain_db / 20.0)
+    edited = spectrum * gain
+
+    if params.breath_noise > _EPS:
+        # Spectral envelope from the low part of the cepstrum.
+        cepstrum = np.fft.irfft(np.log(np.abs(spectrum) + 1e-7), axis=0)
+        keep = int(sample_rate * 0.0013)
+        cepstrum[keep : -keep + 1] = 0.0
+        envelope = np.exp(gaussian_filter1d(np.fft.rfft(cepstrum, axis=0).real, 1.5, axis=1))
+        noise = stft(np.random.default_rng(0).standard_normal(len(samples)), **options)[2]
+        noise /= np.abs(noise).mean()
+        high = np.clip((freqs - 1500.0) / 3500.0, 0.0, 1.0)[:, None]
+        edited = edited + noise * envelope * gain * params.breath_noise * high
+
+    return istft(edited, **options)[1][: len(samples)]
+
+
+def _relaxed_voice_curve(
+    freqs: np.ndarray, times: np.ndarray, track: PitchTrack, params: DspParams
+) -> np.ndarray:
+    """+1 at the lowest harmonic and about -0.6 at harmonics 2-5, following the pitch."""
+    from scipy.ndimage import gaussian_filter1d
+
+    frames = np.arange(len(track.voiced))
+    source_frames = times * params.tempo_ratio / FRAME_SEC
+    log_f0 = (
+        track.log_f0
+        + (params.intonation_scale - 1.0) * track.deviation
+        + params.pitch_shift_semitones * math.log(2.0) / 12.0
+        + math.log(params.voice_scale)
+    )
+    f0 = np.exp(np.interp(source_frames, frames, log_f0))
+    voiced = np.interp(source_frames, frames, gaussian_filter1d(track.voiced.astype(float), 3))
+    octaves = np.log2(np.maximum(freqs[:, None], 1.0) / f0[None])
+    lowest = 1.0 / (1.0 + np.exp((octaves - 0.5) * 12.0))
+    next_harmonics = (1.0 - lowest) / (1.0 + np.exp((octaves - 2.5) * 5.0))
+    return (lowest - 0.6 * next_harmonics) * voiced
+
+
+def _match_loudness(samples: np.ndarray, reference: np.ndarray, sample_rate: int) -> np.ndarray:
+    """Give the result the source's perceived loudness, so an axis never just sounds louder."""
+    level, target = (
+        AF.loudness(torch.from_numpy(value.astype(np.float32)).unsqueeze(0), sample_rate).item()
+        for value in (samples, reference)
+    )
+    if not (math.isfinite(level) and math.isfinite(target)):
+        return samples
+    return samples * 10.0 ** ((target - level) / 20.0)

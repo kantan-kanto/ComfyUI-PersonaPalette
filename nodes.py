@@ -7,7 +7,6 @@ from .persona_palette.seedvc_wrapper import SeedVCWrapper, unload_seedvc_models
 
 
 CATEGORY = "PersonaPalette"
-DSP_STRENGTH = 5.0
 CONVERT_STYLE = False
 IO_ANY = io.Custom("*")
 IO_IRODORI_REF_CONFIG = io.Custom("IRODORI_REF_CONFIG")
@@ -30,7 +29,14 @@ class PersonaPalette(io.ComfyNode):
                 io.Float.Input("composure", display_name="Composure", default=0.0, min=-1.0, max=1.0, step=0.05),
                 io.Float.Input("similarity_cfg", default=0.5, min=0.0, max=1.0, step=0.05),
                 io.Float.Input("intelligibility_cfg", default=0.5, min=0.0, max=1.0, step=0.05),
-                io.Int.Input("diffusion_steps", default=50, min=1, max=200, step=1),
+                io.Int.Input(
+                    "diffusion_steps",
+                    default=0,
+                    min=0,
+                    max=200,
+                    step=1,
+                    tooltip="0 bypasses Seed-VC and outputs the DSP result. 1 or more runs Seed-VC with that many steps.",
+                ),
             ],
             outputs=[
                 io.Audio.Output(display_name="persona_ref_audio"),
@@ -60,18 +66,30 @@ class PersonaPalette(io.ComfyNode):
             "softness": softness,
             "composure": composure,
         }
-        dsp_params = build_dsp_params(axes, strength=DSP_STRENGTH)
+        dsp_params = build_dsp_params(axes)
         dsp_audio = apply_persona_dsp(input_audio, dsp_params)
 
-        seedvc = SeedVCWrapper()
-        persona_audio = seedvc.convert(
-            source_audio=input_audio,
-            target_audio=dsp_audio,
-            similarity_cfg=similarity_cfg,
-            intelligibility_cfg=intelligibility_cfg,
-            convert_style=CONVERT_STYLE,
-            diffusion_steps=diffusion_steps,
-        )
+        if diffusion_steps == 0:
+            persona_audio = dsp_audio
+            seedvc_info = {"bypassed": True, "diffusion_steps": 0}
+        else:
+            seedvc = SeedVCWrapper()
+            persona_audio = seedvc.convert(
+                source_audio=input_audio,
+                target_audio=dsp_audio,
+                similarity_cfg=similarity_cfg,
+                intelligibility_cfg=intelligibility_cfg,
+                convert_style=CONVERT_STYLE,
+                diffusion_steps=diffusion_steps,
+            )
+            seedvc_info = {
+                "bypassed": False,
+                "model_dir": str(seedvc.model_dir),
+                "similarity_cfg": similarity_cfg,
+                "intelligibility_cfg": intelligibility_cfg,
+                "diffusion_steps": diffusion_steps,
+                "convert_style": CONVERT_STYLE,
+            }
 
         metadata_json = build_metadata_json(
             input_audio=input_audio,
@@ -79,14 +97,7 @@ class PersonaPalette(io.ComfyNode):
             output_audio=persona_audio,
             axes=axes,
             dsp_params=dsp_params,
-            seedvc={
-                "model_dir": str(seedvc.model_dir),
-                "similarity_cfg": similarity_cfg,
-                "intelligibility_cfg": intelligibility_cfg,
-                "diffusion_steps": diffusion_steps,
-                "convert_style": CONVERT_STYLE,
-            },
-            dsp_strength=DSP_STRENGTH,
+            seedvc=seedvc_info,
         )
 
         return io.NodeOutput(persona_audio.to_comfy(), dsp_audio.to_comfy(), metadata_json)

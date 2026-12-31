@@ -1,4 +1,3 @@
-import math
 import re
 import wave
 from dataclasses import dataclass
@@ -88,20 +87,6 @@ def resample_linear(audio: AudioData, target_sample_rate: int) -> AudioData:
         align_corners=False,
     ).squeeze(0)
     return AudioData(waveform=waveform, sample_rate=target_sample_rate)
-
-
-def time_stretch_linear(audio: AudioData, tempo_ratio: float) -> AudioData:
-    if math.isclose(tempo_ratio, 1.0, rel_tol=1e-4, abs_tol=1e-4):
-        return audio
-    samples = audio.waveform.shape[-1]
-    stretched_samples = max(1, int(round(samples / tempo_ratio)))
-    waveform = F.interpolate(
-        audio.waveform.unsqueeze(0),
-        size=stretched_samples,
-        mode="linear",
-        align_corners=False,
-    ).squeeze(0)
-    return AudioData(waveform=waveform, sample_rate=audio.sample_rate)
 
 
 def peak_clip(audio: AudioData, normalize_peak: float = 0.98) -> AudioData:

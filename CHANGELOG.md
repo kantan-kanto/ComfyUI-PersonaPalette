@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- **The same axis values now sound different, including in saved workflows.** All five persona axes use a new DSP that edits the original waveform instead of applying strong EQ and resampling. `1.0` is now the full strength of an axis.
+  - `Youth` moves pitch and voice character together without changing the length.
+  - `Brightness`, `Energy`, and `Composure` now change the intonation range. `Energy` and `Composure` change the tempo without changing the pitch.
+  - `Softness` relaxes the voice toward `+1` and makes it clearer toward `-1`, replacing the strong high-frequency cut and boost.
+- With all axes at `0`, the DSP leaves the audio unchanged apart from mixing it to mono. Otherwise the result keeps the loudness of the source, lowered only when needed to avoid clipping.
+- `diffusion_steps` now defaults to `0` in newly added nodes. Saved workflows keep their value and still use Seed-VC.
+- `metadata_json` lists the new DSP values, no longer has `dsp_strength`, and shows whether Seed-VC was bypassed.
+
+### Added
+
+- `diffusion_steps = 0` bypasses Seed-VC: `persona_ref_audio` is then the same as `dsp_preview_audio`, and the Seed-VC model files are not needed.
+- New dependencies: `pyworld` and `scipy`. Run `pip install -r requirements.txt` again after updating.
+
 ## v0.1.1
 
 ### Fixed

@@ -9,7 +9,7 @@
 It adjusts a source voice along five persona axes: `Youth`, `Brightness`, `Energy`, `Softness`, and `Composure`. The result is intended as reference audio for TTS, voice cloning, and reference-based speech synthesis workflows such as Irodori-TTS.
 
 PersonaPalette is not a TTS engine and not a final mastering effect.
-It is a preparation step for reference-based TTS: take a source voice, nudge its character impression with DSP, then naturalize the result with Seed-VC V2.
+It is a preparation step for reference-based TTS: take a source voice, nudge its character impression with DSP, and optionally convert the result with Seed-VC V2.
 
 Use it when your reference voice is close, but not quite the right character yet.
 
@@ -25,7 +25,7 @@ The `examples` directory includes a small PersonaPalette workflow with the sourc
 | [F2_surprise_regular_33.wav](examples/F2_surprise_regular_33.wav) | Source voice used by the sample workflow |
 | [new_reference_voice_00001_.mp3](examples/new_reference_voice_00001_.mp3) | PersonaPalette output generated from the source voice |
 
-The sample connects `LoadAudio` to `PersonaPalette`, then saves both `persona_ref_audio` and the DSP preview as MP3 files. If the imported workflow cannot find the audio file in your ComfyUI input directory, load `examples/F2_surprise_regular_33.wav` manually in the `LoadAudio` node.
+The sample connects `LoadAudio` to `PersonaPalette`, then saves both `persona_ref_audio` and the DSP preview as MP3 files. If the imported workflow cannot find the audio file in your ComfyUI input directory, load `examples/F2_surprise_regular_33.wav` manually in the `LoadAudio` node. The workflow uses `diffusion_steps = 50`, so it needs the Seed-VC model files, and the bundled result was generated with v0.1.x, before the current DSP.
 
 ### Sample Audio Attribution
 
@@ -56,28 +56,32 @@ Use `Unload PersonaPalette` when you want to explicitly release cached PersonaPa
 | Input | Type | Default | Notes |
 | --- | --- | ---: | --- |
 | `audio` | AUDIO | required | Source voice audio |
-| `youth` | FLOAT | `0.0` | Youthful / settled direction |
-| `brightness` | FLOAT | `0.0` | Bright / dark direction |
-| `energy` | FLOAT | `0.0` | High-energy / low-energy direction |
-| `softness` | FLOAT | `0.0` | Soft / hard direction |
-| `composure` | FLOAT | `0.0` | Clear, slow, composed direction |
+| `youth` | FLOAT | `0.0` | Younger / more mature voice: pitch and voice character move together |
+| `brightness` | FLOAT | `0.0` | Bright / dark: treble and intonation range |
+| `energy` | FLOAT | `0.0` | Lively / subdued: intonation range, tempo, pitch, and treble |
+| `softness` | FLOAT | `0.0` | Soft, relaxed voice / clearer voice |
+| `composure` | FLOAT | `0.0` | Calm and slower / restless and faster: intonation range and tempo |
 | `similarity_cfg` | FLOAT | `0.5` | Seed-VC similarity CFG |
 | `intelligibility_cfg` | FLOAT | `0.5` | Seed-VC intelligibility CFG |
-| `diffusion_steps` | INT | `50` | Seed-VC diffusion steps |
+| `diffusion_steps` | INT | `0` | `0` bypasses Seed-VC. `1` or more runs Seed-VC with that many steps |
 
 Persona axes accept `-1.0` to `+1.0`.
 
-For normal use, start with persona axes in the `-0.5` to `+0.5` range. Values near `-1.0` or `+1.0` are strong exploration settings.
+For normal use, start with persona axes in the `-0.5` to `+0.5` range. `-1.0` and `+1.0` are the full strength of an axis. Axes can be combined; combined intonation and treble changes are limited to keep the voice natural.
+
+With all axes at `0` and `diffusion_steps = 0`, the output is the source audio mixed to mono.
+
+`similarity_cfg` and `intelligibility_cfg` have no effect while `diffusion_steps` is `0`.
 
 ### Outputs
 
 | Output | Type | Notes |
 | --- | --- | --- |
-| `persona_ref_audio` | AUDIO | Seed-VC processed persona reference audio |
+| `persona_ref_audio` | AUDIO | Persona reference audio: the DSP result, or the Seed-VC output when `diffusion_steps` is `1` or more |
 | `dsp_preview_audio` | AUDIO | DSP-only intermediate audio before Seed-VC |
 | `metadata_json` | STRING | Parameters, DSP values, Seed-VC settings, and audio info |
 
-`dsp_preview_audio` is useful for checking how much the persona axes are changing the source before Seed-VC naturalization.
+`dsp_preview_audio` is useful for checking how much the persona axes are changing the source before Seed-VC. When `diffusion_steps` is `0`, both audio outputs are the same.
 
 ## Irodori-TTS Ref Connector
 
@@ -129,16 +133,17 @@ Outputs:
 ```text
 similarity_cfg = 0.5
 intelligibility_cfg = 0.5
-diffusion_steps = 50
+diffusion_steps = 0
 persona axes = -0.5 to +0.5
 ```
 
-Use `dsp_preview_audio` and `persona_ref_audio` together:
+Start without Seed-VC. To try it, set `diffusion_steps` to about `50` and compare `dsp_preview_audio` with `persona_ref_audio`:
 
 - If DSP changes are too subtle, increase the persona axis value.
+- Seed-VC keeps the timing of the source audio, so tempo changes from `Energy` and `Composure` are lost.
 - If Seed-VC changes accent or prosody too much, lower `similarity_cfg`.
 - If pronunciation becomes too hard or artificial, try lowering `intelligibility_cfg`.
-- CPU execution can be slow, especially for longer audio.
+- Seed-VC on CPU can be slow, especially for longer audio.
 
 ## Installation
 
@@ -158,6 +163,8 @@ pip install -r ComfyUI-PersonaPalette/requirements.txt
 Restart ComfyUI after installation.
 
 ## Seed-VC Model Files
+
+These files are needed only when `diffusion_steps` is `1` or more.
 
 PersonaPalette does not auto-download Seed-VC models. Download the files manually and place them under:
 

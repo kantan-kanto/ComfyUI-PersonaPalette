@@ -6,7 +6,7 @@
 元音声を `Youth`、`Brightness`、`Energy`、`Softness`、`Composure` の5つのpersona軸で調整します。生成された音声は、Irodori-TTSなどのTTS、voice cloning、reference-based speech synthesisワークフローで使う参照音声を想定しています。
 
 PersonaPaletteはTTSエンジンではありません。最終的な音声を仕上げるマスタリング用エフェクトでもありません。
-参照音声ベースのTTSに渡す前段として、元音声のキャラクター印象をDSPで少し動かし、その結果をSeed-VC V2で自然な発話として整えるためのノードです。
+参照音声ベースのTTSに渡す前段として、元音声のキャラクター印象をDSPで少し動かし、必要に応じてその結果をSeed-VC V2で変換するためのノードです。
 
 参照音声は近いけれど、まだキャラクターの印象に少し届かない。そんなときに使ってください。
 
@@ -22,7 +22,7 @@ PersonaPaletteはTTSエンジンではありません。最終的な音声を仕
 | [F2_surprise_regular_33.wav](examples/F2_surprise_regular_33.wav) | サンプルワークフローで使用した入力音声 |
 | [new_reference_voice_00001_.mp3](examples/new_reference_voice_00001_.mp3) | 入力音声からPersonaPaletteで生成した出力音声 |
 
-このサンプルでは、`LoadAudio` を `PersonaPalette` に接続し、`persona_ref_audio` とDSPプレビューをMP3として保存しています。読み込んだワークフローで音声ファイルが見つからない場合は、`LoadAudio` ノードで `examples/F2_surprise_regular_33.wav` を手動で読み込んでください。
+このサンプルでは、`LoadAudio` を `PersonaPalette` に接続し、`persona_ref_audio` とDSPプレビューをMP3として保存しています。読み込んだワークフローで音声ファイルが見つからない場合は、`LoadAudio` ノードで `examples/F2_surprise_regular_33.wav` を手動で読み込んでください。このワークフローは `diffusion_steps = 50` なので、Seed-VCのモデルファイルが必要です。同梱の生成結果は、現在のDSPになる前のv0.1.xで作成したものです。
 
 ### サンプル音声の帰属表示
 
@@ -53,28 +53,32 @@ Unload PersonaPalette
 | 入力 | 型 | デフォルト | 説明 |
 | --- | --- | ---: | --- |
 | `audio` | AUDIO | required | 元になる音声 |
-| `youth` | FLOAT | `0.0` | 若い / 落ち着いた方向 |
-| `brightness` | FLOAT | `0.0` | 明るい / 暗い方向 |
-| `energy` | FLOAT | `0.0` | 元気 / 低エネルギー方向 |
-| `softness` | FLOAT | `0.0` | 柔らかい / 硬い方向 |
-| `composure` | FLOAT | `0.0` | 明瞭で、少し遅く、落ち着いた方向 |
+| `youth` | FLOAT | `0.0` | 若い / 大人びた声。ピッチと声質が一緒に動く |
+| `brightness` | FLOAT | `0.0` | 明るい / 暗い。高域と抑揚の幅 |
+| `energy` | FLOAT | `0.0` | 元気 / 控えめ。抑揚の幅、話速、ピッチ、高域 |
+| `softness` | FLOAT | `0.0` | 力の抜けた柔らかい声 / くっきりした声 |
+| `composure` | FLOAT | `0.0` | 落ち着いてゆっくり / 落ち着きがなく速い。抑揚の幅と話速 |
 | `similarity_cfg` | FLOAT | `0.5` | Seed-VCのsimilarity CFG |
 | `intelligibility_cfg` | FLOAT | `0.5` | Seed-VCのintelligibility CFG |
-| `diffusion_steps` | INT | `50` | Seed-VCのdiffusion steps |
+| `diffusion_steps` | INT | `0` | `0` でSeed-VCをバイパス。`1` 以上でSeed-VCをそのステップ数で実行 |
 
 persona軸は `-1.0` から `+1.0` まで指定できます。
 
-通常は `-0.5` から `+0.5` の範囲から始めるのがおすすめです。`-1.0` や `+1.0` に近い値は、かなり強めの探索設定です。
+通常は `-0.5` から `+0.5` の範囲から始めるのがおすすめです。`-1.0` と `+1.0` は、その軸の最大の強さです。複数の軸を組み合わせられます。声の自然さを保つため、合計した抑揚と高域の変化には上限があります。
+
+全軸が `0` で `diffusion_steps = 0` の場合、出力はモノラルにした元音声です。
+
+`diffusion_steps` が `0` の間、`similarity_cfg` と `intelligibility_cfg` は効果がありません。
 
 ### 出力
 
 | 出力 | 型 | 説明 |
 | --- | --- | --- |
-| `persona_ref_audio` | AUDIO | Seed-VCで処理されたpersona参照音声 |
+| `persona_ref_audio` | AUDIO | persona参照音声。DSPの結果、または `diffusion_steps` が `1` 以上ならSeed-VCの出力 |
 | `dsp_preview_audio` | AUDIO | Seed-VCに渡す前のDSPのみの中間音声 |
 | `metadata_json` | STRING | パラメータ、DSP値、Seed-VC設定、音声情報 |
 
-`dsp_preview_audio` は、Seed-VCで自然化する前にpersona軸が元音声をどの程度変えているか確認するために便利です。
+`dsp_preview_audio` は、Seed-VCに渡す前にpersona軸が元音声をどの程度変えているか確認するために便利です。`diffusion_steps` が `0` の場合、2つの音声出力は同じです。
 
 ## Irodori-TTS Ref Connector
 
@@ -126,16 +130,17 @@ persona軸は `-1.0` から `+1.0` まで指定できます。
 ```text
 similarity_cfg = 0.5
 intelligibility_cfg = 0.5
-diffusion_steps = 50
+diffusion_steps = 0
 persona axes = -0.5 to +0.5
 ```
 
-`dsp_preview_audio` と `persona_ref_audio` を一緒に確認してください。
+まずSeed-VCなしで試してください。Seed-VCを試す場合は、`diffusion_steps` を `50` 程度にして、`dsp_preview_audio` と `persona_ref_audio` を比べてください。
 
 - DSPの変化が弱すぎる場合は、persona軸の値を大きくしてください。
+- Seed-VCは元音声のタイミングを保つため、`Energy` と `Composure` による話速の変化は失われます。
 - Seed-VCでアクセントや抑揚が変わりすぎる場合は、`similarity_cfg` を下げてみてください。
 - 発音が硬すぎる、または人工的に感じる場合は、`intelligibility_cfg` を下げてみてください。
-- CPU実行は遅くなることがあります。特に長い音声では時間がかかります。
+- CPUでのSeed-VCの実行は遅くなることがあります。特に長い音声では時間がかかります。
 
 ## インストール
 
@@ -155,6 +160,8 @@ pip install -r ComfyUI-PersonaPalette/requirements.txt
 インストール後、ComfyUIを再起動してください。
 
 ## Seed-VCモデルファイル
+
+これらのファイルは、`diffusion_steps` が `1` 以上の場合だけ必要です。
 
 PersonaPaletteはSeed-VCモデルを自動ダウンロードしません。手動でダウンロードして、次の場所に配置してください。
 
