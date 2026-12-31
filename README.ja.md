@@ -6,7 +6,7 @@
 元音声を `Youth`、`Brightness`、`Energy`、`Softness`、`Composure` の5つのpersona軸で調整します。生成された音声は、Irodori-TTSなどのTTS、voice cloning、reference-based speech synthesisワークフローで使う参照音声を想定しています。
 
 PersonaPaletteはTTSエンジンではありません。最終的な音声を仕上げるマスタリング用エフェクトでもありません。
-参照音声ベースのTTSに渡す前段として、元音声のキャラクター印象をDSPで少し動かし、必要に応じてその結果をSeed-VC V2で変換するためのノードです。
+参照音声ベースのTTSに渡す前段として、元音声のキャラクター印象をDSPで少し動かし、必要に応じてSeed-VC V2で、その声に別の音声の演技をさせるためのノードです。
 
 参照音声は近いけれど、まだキャラクターの印象に少し届かない。そんなときに使ってください。
 
