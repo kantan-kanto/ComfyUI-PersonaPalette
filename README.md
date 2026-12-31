@@ -55,7 +55,7 @@ Use `Unload PersonaPalette` when you want to explicitly release cached PersonaPa
 
 | Input | Type | Default | Notes |
 | --- | --- | ---: | --- |
-| `audio` | AUDIO | required | Source voice audio |
+| `audio` | AUDIO | required | Source voice audio. The persona axes shape this voice |
 | `youth` | FLOAT | `0.0` | Younger / more mature voice: pitch and voice character move together |
 | `brightness` | FLOAT | `0.0` | Bright / dark: treble and intonation range |
 | `energy` | FLOAT | `0.0` | Lively / subdued: intonation range, tempo, pitch, and treble |
@@ -64,6 +64,7 @@ Use `Unload PersonaPalette` when you want to explicitly release cached PersonaPa
 | `similarity_cfg` | FLOAT | `0.5` | Seed-VC similarity CFG |
 | `intelligibility_cfg` | FLOAT | `0.5` | Seed-VC intelligibility CFG |
 | `diffusion_steps` | INT | `0` | `0` bypasses Seed-VC. `1` or more runs Seed-VC with that many steps |
+| `acting_audio` | AUDIO | optional | Speech to be performed by the voice of `audio`. Needs `diffusion_steps` of `1` or more |
 
 Persona axes accept `-1.0` to `+1.0`.
 
@@ -86,6 +87,8 @@ With all axes at `0` and `diffusion_steps = 0`, the output is the source audio m
 ## Irodori-TTS Ref Connector
 
 `Irodori-TTS Ref Connector` converts `persona_ref_audio` into reference config outputs for Irodori-TTS sampler nodes.
+
+It is not used with the Irodori-TTS v5 nodes of [ComfyUI-DialogueTTS](https://github.com/kantan-kanto/ComfyUI-DialogueTTS), which take a file instead of a reference config. Save `persona_ref_audio`, put the file in the ComfyUI `input` directory, and select it as `ref_audio` in `IrodoriTTS-v5 Voice`.
 
 Related Irodori-TTS projects:
 
@@ -130,20 +133,38 @@ Outputs:
 
 ## Recommended Starting Settings
 
-```text
-similarity_cfg = 0.5
-intelligibility_cfg = 0.5
-diffusion_steps = 0
-persona axes = -0.5 to +0.5
-```
+Leave `diffusion_steps` at `0` and move one axis at a time, starting at `+0.5` or `-0.5`. Then combine axes. These are examples to start from:
 
-Start without Seed-VC. To try it, set `diffusion_steps` to about `50` and compare `dsp_preview_audio` with `persona_ref_audio`:
+| Impression | Youth | Brightness | Energy | Softness | Composure |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Bright and lively (sample workflow) | `0.3` | `0.6` | `0.6` | `0` | `0` |
+| Young and soft | `0.7` | `0` | `0` | `0.6` | `0` |
+| Mature and calm | `-0.8` | `0` | `0` | `0` | `0.6` |
 
-- If DSP changes are too subtle, increase the persona axis value.
+- If the change is too subtle, move the axis closer to `-1.0` or `+1.0`.
+- If the voice sounds unnatural, lower the strongest axis first, especially when several axes are combined.
+- Use a clean recording of one speaker. Hoarse or noisy parts of the source stay in the result.
+- Check the result through your TTS as well: how much of a change carries over depends on the TTS model.
+
+### Making the Voice Perform Another Recording
+
+Connect a well-acted recording to `acting_audio` and set `diffusion_steps` to `30` to `50`. The result has the voice of `audio`, shaped by the persona axes, and the words and timing of `acting_audio`. Seed-VC follows the intonation only roughly. The two recordings do not need to say the same thing.
+
+- Use a clean recording of one speaker for both inputs. About 10 to 20 seconds is a good length for `audio`.
+- Seed-VC handles about 30 seconds of both recordings together. PersonaPalette shortens the voice reference to fit, but keeps at least 10 seconds, so acting longer than about 20 seconds is generated in parts and may be less stable.
+- The timing comes from `acting_audio`, so tempo changes from `Energy` and `Composure` are not used.
+- The overall pitch follows the voice of `audio`.
+- Results vary between runs. Start with both CFG values at `0.5`, generate a few times, and keep the best one.
+- Use only voices you have the right or permission to use.
+
+### Using Seed-VC Without `acting_audio`
+
+Without `acting_audio`, Seed-VC is optional. To try it, set `diffusion_steps` to about `50` and compare `persona_ref_audio` with `dsp_preview_audio`:
+
 - Seed-VC keeps the timing of the source audio, so tempo changes from `Energy` and `Composure` are lost.
 - If Seed-VC changes accent or prosody too much, lower `similarity_cfg`.
 - If pronunciation becomes too hard or artificial, try lowering `intelligibility_cfg`.
-- Seed-VC on CPU can be slow, especially for longer audio.
+- Seed-VC uses an NVIDIA, Apple, or Intel GPU when PyTorch supports it. On CPU it can be slow, especially for longer audio.
 
 ## Installation
 

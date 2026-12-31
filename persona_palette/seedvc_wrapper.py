@@ -14,6 +14,18 @@ from .audio_utils import AudioData, save_audio_to_temp_wav
 
 _SEEDVC_EXECUTION_LOCK = threading.RLock()
 
+# Seed-VC handles the voice reference and the source together in about 30
+# seconds and splits a longer source. It never uses more than 25 seconds of
+# the reference.
+CONTEXT_SECONDS = 29.5
+MIN_REFERENCE_SECONDS = 10.0
+MAX_REFERENCE_SECONDS = 25.0
+
+
+def voice_reference_seconds(source_seconds: float) -> float:
+    """Longest voice reference that still lets the source be generated in one piece."""
+    return max(MIN_REFERENCE_SECONDS, min(MAX_REFERENCE_SECONDS, CONTEXT_SECONDS - source_seconds))
+
 
 def _empty_torch_device_caches():
     try:

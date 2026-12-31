@@ -42,7 +42,7 @@ Local modifications:
 - `persona_palette/seedvc_runtime/configs/v2/vc_wrapper.yaml` was also modified to allow a local BigVGAN path through `PERSONAPALETTE_BIGVGAN_PATH`.
 - `persona_palette/seedvc_runtime/modules/audio.py` was modified to use `torchaudio.functional.melscale_fbanks` with Slaney mel normalization instead of importing `librosa.filters.mel`, which can hang in the target ComfyUI environment.
 - `persona_palette/seedvc_runtime/modules/bigvgan/utils.py` was modified to lazily import matplotlib only inside plotting helpers, avoiding heavy imports during inference startup.
-- `persona_palette/seedvc_runtime/inference_v2.py` was modified to use float32 on non-CUDA devices.
+- `persona_palette/seedvc_runtime/inference_v2.py` was modified to use float32 on non-CUDA devices and to select Intel GPUs (XPU).
 - `persona_palette/seedvc_runtime/modules/v2/vc_wrapper.py` was modified to skip MP3 stream encoding and return placeholder stream bytes, because PersonaPalette only consumes the final audio array.
 - `persona_palette/seedvc_runtime/modules/v2/vc_wrapper.py` was modified to disable autocast on CPU, avoiding unsupported CPU autocast warnings.
 - `persona_palette/seedvc_runtime/modules/v2/vc_wrapper.py` was modified to print PersonaPalette chunk-level elapsed time and ETA for Seed-VC conversion. Configure it in `persona_palette/seedvc_runtime/config.json`.

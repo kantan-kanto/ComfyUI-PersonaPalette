@@ -89,6 +89,12 @@ def resample_linear(audio: AudioData, target_sample_rate: int) -> AudioData:
     return AudioData(waveform=waveform, sample_rate=target_sample_rate)
 
 
+def trim_start(audio: AudioData, max_seconds: float) -> AudioData:
+    """Keep at most the first max_seconds."""
+    samples = int(max_seconds * audio.sample_rate)
+    return AudioData(waveform=audio.waveform[..., :samples], sample_rate=audio.sample_rate)
+
+
 def peak_clip(audio: AudioData, normalize_peak: float = 0.98) -> AudioData:
     waveform = torch.nan_to_num(audio.waveform, nan=0.0, posinf=0.0, neginf=0.0)
     peak = waveform.abs().max().item()

@@ -10,7 +10,7 @@ def nodes(package):
     return sys.modules["personapalette.nodes"]
 
 
-def run(nodes, voice, diffusion_steps, softness=-0.5):
+def run(nodes, voice, diffusion_steps, softness=-0.5, **optional):
     return nodes.PersonaPalette.execute(
         audio=voice,
         youth=0.0,
@@ -21,6 +21,7 @@ def run(nodes, voice, diffusion_steps, softness=-0.5):
         similarity_cfg=0.5,
         intelligibility_cfg=0.5,
         diffusion_steps=diffusion_steps,
+        **optional,
     )
 
 
@@ -49,6 +50,7 @@ def test_positive_diffusion_steps_runs_seedvc_on_dsp_audio(nodes, voice, monkeyp
     monkeypatch.setattr(nodes, "SeedVCWrapper", FakeSeedVC)
     persona, preview, metadata = run(nodes, voice, 1)
     assert calls[0]["diffusion_steps"] == 1
+    assert torch.equal(calls[0]["source_audio"].waveform, voice["waveform"][0])
     assert torch.equal(calls[0]["target_audio"].waveform, preview["waveform"][0])
     assert torch.equal(persona["waveform"], voice["waveform"])
     assert json.loads(metadata)["seedvc"]["bypassed"] is False
@@ -66,6 +68,46 @@ def test_saved_workflow_inputs_keep_their_order(nodes):
         "similarity_cfg",
         "intelligibility_cfg",
         "diffusion_steps",
+        "acting_audio",
     ]
-    assert inputs[-1].options["default"] == 0
-    assert inputs[-1].options["min"] == 0
+    steps, acting = inputs[-2:]
+    assert steps.options["default"] == 0
+    assert steps.options["min"] == 0
+    assert acting.options["optional"] is True
+
+
+def test_acting_audio_is_performed_by_the_shaped_voice(nodes, voice, monkeypatch):
+    calls = []
+
+    class FakeSeedVC:
+        model_dir = "models/seedvc"
+
+        def convert(self, **kwargs):
+            calls.append(kwargs)
+            return kwargs["source_audio"]
+
+    monkeypatch.setattr(nodes, "SeedVCWrapper", FakeSeedVC)
+    rate = voice["sample_rate"]
+    long_voice = {"waveform": voice["waveform"].repeat(1, 1, 15), "sample_rate": rate}
+    acting = {"waveform": voice["waveform"].flip(-1).repeat(1, 1, 6), "sample_rate": rate}
+    persona, preview, metadata = run(nodes, long_voice, 1, acting_audio=acting)
+
+    assert torch.equal(calls[0]["source_audio"].waveform, acting["waveform"][0])
+    reference = calls[0]["target_audio"]
+    assert reference.duration_sec == pytest.approx(17.5)
+    assert torch.equal(reference.waveform, preview["waveform"][0][:, : reference.waveform.shape[-1]])
+    assert preview["waveform"].shape[-1] == long_voice["waveform"].shape[-1]
+    assert persona["waveform"].shape[-1] == acting["waveform"].shape[-1]
+    info = json.loads(metadata)
+    assert info["acting"]["duration_sec"] == 12.0
+    assert info["seedvc"]["voice_reference_sec"] == 17.5
+
+
+def test_acting_audio_without_seedvc_steps_explains_the_fix(nodes, voice):
+    with pytest.raises(ValueError, match="diffusion_steps"):
+        run(nodes, voice, 0, acting_audio=voice)
+
+
+@pytest.mark.parametrize("acting,reference", [(2, 25), (12, 17.5), (18.32, 11.18), (40, 10)])
+def test_voice_reference_length_adapts_to_acting(nodes, acting, reference):
+    assert nodes.voice_reference_seconds(acting) == pytest.approx(reference)

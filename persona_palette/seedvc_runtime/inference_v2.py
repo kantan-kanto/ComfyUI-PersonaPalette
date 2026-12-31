@@ -6,14 +6,10 @@ import yaml
 import soundfile as sf
 import time
 from modules.commons import str2bool
+from personapalette_config import select_device
 
 # Set up device and torch configurations
-if torch.cuda.is_available():
-    device = torch.device("cuda")
-elif torch.backends.mps.is_available():
-    device = torch.device("mps")
-else:
-    device = torch.device("cpu")
+device = select_device()
 
 dtype = torch.float16 if device.type == "cuda" else torch.float32
 

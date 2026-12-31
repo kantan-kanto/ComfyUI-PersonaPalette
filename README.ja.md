@@ -52,7 +52,7 @@ Unload PersonaPalette
 
 | 入力 | 型 | デフォルト | 説明 |
 | --- | --- | ---: | --- |
-| `audio` | AUDIO | required | 元になる音声 |
+| `audio` | AUDIO | required | 元になる声。persona軸はこの声を変える |
 | `youth` | FLOAT | `0.0` | 若い / 大人びた声。ピッチと声質が一緒に動く |
 | `brightness` | FLOAT | `0.0` | 明るい / 暗い。高域と抑揚の幅 |
 | `energy` | FLOAT | `0.0` | 元気 / 控えめ。抑揚の幅、話速、ピッチ、高域 |
@@ -61,6 +61,7 @@ Unload PersonaPalette
 | `similarity_cfg` | FLOAT | `0.5` | Seed-VCのsimilarity CFG |
 | `intelligibility_cfg` | FLOAT | `0.5` | Seed-VCのintelligibility CFG |
 | `diffusion_steps` | INT | `0` | `0` でSeed-VCをバイパス。`1` 以上でSeed-VCをそのステップ数で実行 |
+| `acting_audio` | AUDIO | optional | `audio` の声に演じさせる音声。`diffusion_steps` を `1` 以上にする必要がある |
 
 persona軸は `-1.0` から `+1.0` まで指定できます。
 
@@ -83,6 +84,8 @@ persona軸は `-1.0` から `+1.0` まで指定できます。
 ## Irodori-TTS Ref Connector
 
 `Irodori-TTS Ref Connector` は、`persona_ref_audio` を Irodori-TTS samplerノード向けの参照設定出力へ変換します。
+
+[ComfyUI-DialogueTTS](https://github.com/kantan-kanto/ComfyUI-DialogueTTS) のIrodori-TTS v5用ノードでは使いません。v5用ノードは、参照設定ではなくファイルを受け取るためです。`persona_ref_audio` を保存し、そのファイルをComfyUIの `input` フォルダに置いて、`IrodoriTTS-v5 Voice` の `ref_audio` で選んでください。
 
 関連するIrodori-TTSプロジェクト:
 
@@ -127,20 +130,38 @@ persona軸は `-1.0` から `+1.0` まで指定できます。
 
 ## 最初に試す設定
 
-```text
-similarity_cfg = 0.5
-intelligibility_cfg = 0.5
-diffusion_steps = 0
-persona axes = -0.5 to +0.5
-```
+`diffusion_steps` は `0` のまま、軸を1つずつ `+0.5` か `-0.5` から試してください。その後で軸を組み合わせます。次の値は出発点の例です。
 
-まずSeed-VCなしで試してください。Seed-VCを試す場合は、`diffusion_steps` を `50` 程度にして、`dsp_preview_audio` と `persona_ref_audio` を比べてください。
+| 印象 | Youth | Brightness | Energy | Softness | Composure |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 明るく元気（サンプルワークフロー） | `0.3` | `0.6` | `0.6` | `0` | `0` |
+| 若く柔らかい | `0.7` | `0` | `0` | `0.6` | `0` |
+| 大人びて落ち着いた | `-0.8` | `0` | `0` | `0` | `0.6` |
 
-- DSPの変化が弱すぎる場合は、persona軸の値を大きくしてください。
+- 変化が弱い場合は、軸の値を `-1.0` または `+1.0` に近づけてください。
+- 不自然に聞こえる場合は、最も強い軸から下げてください。複数の軸を組み合わせたときは特に有効です。
+- 元音声には、1人の話者のきれいな録音を使ってください。元音声のかすれや雑音は結果にも残ります。
+- TTSを通した音声も確認してください。変化がどの程度残るかはTTSモデルによって異なります。
+
+### 別の音声の演技をさせる場合
+
+演技の良い音声を `acting_audio` につなぎ、`diffusion_steps` を `30` から `50` にしてください。persona軸で調整した `audio` の声が、`acting_audio` のセリフと間で話します。抑揚はおおまかに引き継がれます。2つの音声が同じ内容である必要はありません。
+
+- どちらの入力にも、1人の話者のきれいな録音を使ってください。`audio` の長さは10秒から20秒程度が目安です。
+- Seed-VCが一度に扱えるのは、2つの音声を合わせて約30秒です。PersonaPaletteは収まるように声の見本を短くしますが、最低10秒は使います。そのため、約20秒を超える演技は分割して生成され、不安定になることがあります。
+- 間は `acting_audio` で決まるため、`Energy` と `Composure` による話速の変化は反映されません。
+- 声全体の高さは `audio` の声に従います。
+- 結果は生成のたびに変わります。CFGは両方 `0.5` から始め、数回生成して良いものを選んでください。
+- 利用する権利や許諾のある声だけを使ってください。
+
+### `acting_audio` なしでSeed-VCを使う場合
+
+`acting_audio` をつながない場合、Seed-VCの使用は任意です。試す場合は、`diffusion_steps` を `50` 程度にして、`persona_ref_audio` と `dsp_preview_audio` を比べてください。
+
 - Seed-VCは元音声のタイミングを保つため、`Energy` と `Composure` による話速の変化は失われます。
 - Seed-VCでアクセントや抑揚が変わりすぎる場合は、`similarity_cfg` を下げてみてください。
 - 発音が硬すぎる、または人工的に感じる場合は、`intelligibility_cfg` を下げてみてください。
-- CPUでのSeed-VCの実行は遅くなることがあります。特に長い音声では時間がかかります。
+- Seed-VCは、PyTorchが対応していればNVIDIA、Apple、IntelのGPUを使います。CPUでの実行は遅くなることがあり、特に長い音声では時間がかかります。
 
 ## インストール
 

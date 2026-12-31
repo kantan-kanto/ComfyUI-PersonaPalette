@@ -15,8 +15,10 @@
 
 ### Added
 
+- Added the optional `acting_audio` input to `PersonaPalette`. The voice of `audio`, shaped by the persona axes, performs `acting_audio`, keeping its words and timing. It uses Seed-VC, so `diffusion_steps` must be `1` or more.
 - `diffusion_steps = 0` bypasses Seed-VC: `persona_ref_audio` is then the same as `dsp_preview_audio`, and the Seed-VC model files are not needed.
-- New dependencies: `pyworld` and `scipy`. Run `pip install -r requirements.txt` again after updating.
+- Seed-VC now runs on Intel GPUs (XPU) when PyTorch supports them, instead of on the CPU.
+- New dependencies: `pyworld` (`pyworld-prebuilt` on Linux, macOS, and Python 3.14 or later) and `scipy`. Run `pip install -r requirements.txt` again after updating.
 
 ## v0.1.1
 

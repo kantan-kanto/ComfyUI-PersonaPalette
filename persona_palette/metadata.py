@@ -11,12 +11,13 @@ def _audio_info(audio):
     }
 
 
-def build_metadata_json(input_audio, dsp_audio, output_audio, axes, dsp_params, seedvc):
+def build_metadata_json(input_audio, dsp_audio, output_audio, axes, dsp_params, seedvc, acting_audio=None):
     metadata = {
         "node": "PersonaPalette",
         "version": __version__,
         "phase": 1,
         "input": _audio_info(input_audio),
+        "acting": _audio_info(acting_audio) if acting_audio else None,
         "persona_axes": {key: float(value) for key, value in axes.items()},
         "dsp": dsp_params.to_dict(),
         "seedvc": seedvc,
