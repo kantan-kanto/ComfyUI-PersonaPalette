@@ -30,21 +30,19 @@ PersonaPaletteはTTSエンジンではありません。最終的な音声を仕
 
 `examples/new_reference_voice_00001_.mp3` は、`F2_surprise_regular_33.wav` をPersonaPaletteで処理して生成した改変サンプルです。JVNV corpusサンプルの改変物として、[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) のもとで配布します。
 
-## 現在の状態
-
-このプロジェクトはPhase 1です。APIとpersonaマッピングはまだ実験段階です。
+## ノード一覧
 
 現在のノードは次の3つです。
 
 ```text
 PersonaPalette
-Irodori-TTS Ref Connector
 Unload PersonaPalette
+Irodori-TTS Ref Connector
 ```
 
-`persona_ref_audio` を IrodoriTTS Sampler または IrodoriTTS-v2 Sampler の `ref_audio_config` 入力へ接続したい場合は、`Irodori-TTS Ref Connector` を使ってください。
+`Unload PersonaPalette` はPersonaPalette実行後にキャッシュ済みモデルを明示的に解放するためのノードです。
 
-実行後にPersonaPaletteのキャッシュ済みモデルを明示的に解放したい場合は、`Unload PersonaPalette` を使ってください。
+`Irodori-TTS Ref Connector` はIrodoriTTS用のノードです。Sampler の `ref_audio_config` 入力へ接続してください。[kantan-kanto/ComfyUI-DialogueTTS](https://github.com/kantan-kanto/ComfyUI-DialogueTTS) の `IrodoriTTS-v2 Sampler` で動作確認済み。IrodoriTTS-v5 では不要です。
 
 ## PersonaPalette
 
@@ -53,6 +51,7 @@ Unload PersonaPalette
 | 入力 | 型 | デフォルト | 説明 |
 | --- | --- | ---: | --- |
 | `audio` | AUDIO | required | 元になる声。persona軸はこの声を変える |
+| `acting_audio` | AUDIO | optional | `audio` の声に演じさせる音声。`diffusion_steps` を `1` 以上にする必要がある |
 | `youth` | FLOAT | `0.0` | 若い / 大人びた声。ピッチと声質が一緒に動く |
 | `brightness` | FLOAT | `0.0` | 明るい / 暗い。高域と抑揚の幅 |
 | `energy` | FLOAT | `0.0` | 元気 / 控えめ。抑揚の幅、話速、ピッチ、高域 |
@@ -61,7 +60,8 @@ Unload PersonaPalette
 | `similarity_cfg` | FLOAT | `0.5` | Seed-VCのsimilarity CFG |
 | `intelligibility_cfg` | FLOAT | `0.5` | Seed-VCのintelligibility CFG |
 | `diffusion_steps` | INT | `0` | `0` でSeed-VCをバイパス。`1` 以上でSeed-VCをそのステップ数で実行 |
-| `acting_audio` | AUDIO | optional | `audio` の声に演じさせる音声。`diffusion_steps` を `1` 以上にする必要がある |
+
+`audio` と `acting_audio` に使う音声の権利や利用条件は、利用者が確認してください。persona軸やSeed-VCで加工しても、元の話者の声の特徴は残ることがあります。
 
 persona軸は `-1.0` から `+1.0` まで指定できます。
 
@@ -81,34 +81,6 @@ persona軸は `-1.0` から `+1.0` まで指定できます。
 
 `dsp_preview_audio` は、Seed-VCに渡す前にpersona軸が元音声をどの程度変えているか確認するために便利です。`diffusion_steps` が `0` の場合、2つの音声出力は同じです。
 
-## Irodori-TTS Ref Connector
-
-`Irodori-TTS Ref Connector` は、`persona_ref_audio` を Irodori-TTS samplerノード向けの参照設定出力へ変換します。
-
-[ComfyUI-DialogueTTS](https://github.com/kantan-kanto/ComfyUI-DialogueTTS) のIrodori-TTS v5用ノードでは使いません。v5用ノードは、参照設定ではなくファイルを受け取るためです。`persona_ref_audio` を保存し、そのファイルをComfyUIの `input` フォルダに置いて、`IrodoriTTS-v5 Voice` の `ref_audio` で選んでください。
-
-関連するIrodori-TTSプロジェクト:
-
-- [Aratako/Irodori-TTS-500M](https://huggingface.co/Aratako/Irodori-TTS-500M): Irodori-TTS 500Mモデル。
-- [Aratako/Irodori-TTS-500M-v2](https://huggingface.co/Aratako/Irodori-TTS-500M-v2): Irodori-TTS 500M v2モデル。
-- [jupo-ai/comfy_IrodoriTTS](https://github.com/jupo-ai/comfy_IrodoriTTS): Irodori-TTS用ComfyUIラッパー。
-- [kantan-kanto/ComfyUI_IrodoriTTS-v2_Wrapper](https://github.com/kantan-kanto/ComfyUI_IrodoriTTS-v2_Wrapper): Irodori-TTS v2用ComfyUIラッパー。
-
-入力:
-
-| 入力 | 型 | デフォルト | 説明 |
-| --- | --- | ---: | --- |
-| `persona_ref_audio` | AUDIO | required | PersonaPaletteの `persona_ref_audio` から接続 |
-| `normalize_ref_audio` | BOOL | `False` | 有効にすると `ref_normalize_db` を `-16.0` に設定 |
-| `max_ref_seconds` | FLOAT | `30.0` | Irodori-TTSへ渡す参照音声の最大秒数 |
-
-出力:
-
-| 出力 | 型 | 説明 |
-| --- | --- | --- |
-| `irodori_ref_config` | `IRODORI_REF_CONFIG` | IrodoriTTS Sampler用 |
-| `irodori_v2_ref_config` | `IRODORI_V2_REF_CONFIG` | IrodoriTTS-v2 Sampler用 |
-
 ## Unload PersonaPalette
 
 `Unload PersonaPalette` は、ワークフロー実行後にPersonaPaletteのキャッシュ済みモデルメモリを解放するための任意のパススルーoutputノードです。
@@ -127,6 +99,34 @@ persona軸は `-1.0` から `+1.0` まで指定できます。
 | 出力 | 型 | 説明 |
 | --- | --- | --- |
 | `trigger` | `*` | パススルー入力をそのまま返します |
+
+## Irodori-TTS Ref Connector
+
+`Irodori-TTS Ref Connector` は、`persona_ref_audio` を Irodori-TTS samplerノード向けの参照設定出力へ変換します。
+
+[ComfyUI-DialogueTTS](https://github.com/kantan-kanto/ComfyUI-DialogueTTS) のIrodori-TTS v5用ノードでは使いません。v5用ノードは、参照設定ではなくファイルを受け取るためです。`persona_ref_audio` を保存し、そのファイルをComfyUIの `input` フォルダに置いて、`IrodoriTTS-v5 Voice` の `ref_audio` で選んでください。
+
+関連するIrodori-TTSプロジェクト:
+
+- [Aratako/Irodori-TTS-500M](https://huggingface.co/Aratako/Irodori-TTS-500M): Irodori-TTS 500Mモデル。
+- [Aratako/Irodori-TTS-500M-v2](https://huggingface.co/Aratako/Irodori-TTS-500M-v2): Irodori-TTS 500M v2モデル。
+- jupo-ai/comfy_IrodoriTTS: Irodori-TTS用ComfyUIラッパー（現在公開されていない）。
+- [kantan-kanto/ComfyUI-DialogueTTS](https://github.com/kantan-kanto/ComfyUI-DialogueTTS): Irodori-TTS v2とv5を使い、キャラクターごとの声で台詞をまとめて音声化するComfyUIカスタムノード。
+
+入力:
+
+| 入力 | 型 | デフォルト | 説明 |
+| --- | --- | ---: | --- |
+| `persona_ref_audio` | AUDIO | required | PersonaPaletteの `persona_ref_audio` から接続 |
+| `normalize_ref_audio` | BOOL | `False` | 有効にすると `ref_normalize_db` を `-16.0` に設定 |
+| `max_ref_seconds` | FLOAT | `30.0` | Irodori-TTSへ渡す参照音声の最大秒数 |
+
+出力:
+
+| 出力 | 型 | 説明 |
+| --- | --- | --- |
+| `irodori_ref_config` | `IRODORI_REF_CONFIG` | IrodoriTTS Sampler用 |
+| `irodori_v2_ref_config` | `IRODORI_V2_REF_CONFIG` | IrodoriTTS-v2 Sampler用 |
 
 ## 最初に試す設定
 
@@ -152,11 +152,12 @@ persona軸は `-1.0` から `+1.0` まで指定できます。
 - 間は `acting_audio` で決まるため、`Energy` と `Composure` による話速の変化は反映されません。
 - 声全体の高さは `audio` の声に従います。
 - 結果は生成のたびに変わります。CFGは両方 `0.5` から始め、数回生成して良いものを選んでください。
-- 利用する権利や許諾のある声だけを使ってください。
 
 ### `acting_audio` なしでSeed-VCを使う場合
 
-`acting_audio` をつながない場合、Seed-VCの使用は任意です。試す場合は、`diffusion_steps` を `50` 程度にして、`persona_ref_audio` と `dsp_preview_audio` を比べてください。
+`acting_audio` をつながない場合、Seed-VCの使い方は `v0.1.1` までと同じです（persona軸の処理は変わったため、結果は同じになりません）。Seed-VCが学習した自然音声の表現空間を利用して、DSP変換後の音声をより自然な音声へ近づけることを目指したものですが、現状ではSeed-VCを使わない `dsp_preview_audio` のほうが自然です。
+
+試す場合は、`diffusion_steps` を `50` 程度にして、`persona_ref_audio` と `dsp_preview_audio` を比べてください。
 
 - Seed-VCは元音声のタイミングを保つため、`Energy` と `Composure` による話速の変化は失われます。
 - Seed-VCでアクセントや抑揚が変わりすぎる場合は、`similarity_cfg` を下げてみてください。
@@ -208,6 +209,7 @@ Hugging Faceリポジトリを `git clone` する場合は、上記のフォル�
 - Seed-VCの出力は一般的に `22050 Hz` です。そのため、`44100 Hz` や `48000 Hz` の元音声やDSPプレビューより、生成されるWAVファイルが小さくなることがあります。
 - `persona_ref_audio` はAUDIO出力です。下流のIrodori-TTS samplerが `ref_audio_config` を必要とする場合は、`Irodori-TTS Ref Connector` を使ってください。
 - persona軸は経験的な音声デザイン用コントロールであり、厳密な心理測定ではありません。
+- persona軸の効き方は、今後のバージョンで変わることがあります。変更点は [CHANGELOG.md](CHANGELOG.md) を確認してください。同じ結果を保ちたい場合は、使用しているバージョンを記録しておいてください。
 
 ## サードパーティコード
 

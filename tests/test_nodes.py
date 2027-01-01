@@ -1,5 +1,7 @@
 import json
+import re
 import sys
+from pathlib import Path
 
 import pytest
 import torch
@@ -111,3 +113,9 @@ def test_acting_audio_without_seedvc_steps_explains_the_fix(nodes, voice):
 @pytest.mark.parametrize("acting,reference", [(2, 25), (12, 17.5), (18.32, 11.18), (40, 10)])
 def test_voice_reference_length_adapts_to_acting(nodes, acting, reference):
     assert nodes.voice_reference_seconds(acting) == pytest.approx(reference)
+
+
+def test_metadata_version_matches_pyproject(nodes, voice):
+    pyproject = (Path(__file__).resolve().parents[1] / "pyproject.toml").read_text(encoding="utf-8")
+    version = re.search(r'^version = "(.+)"$', pyproject, re.MULTILINE).group(1)
+    assert json.loads(run(nodes, voice, 0)[2])["version"] == version

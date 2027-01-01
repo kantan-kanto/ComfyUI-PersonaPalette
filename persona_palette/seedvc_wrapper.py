@@ -198,7 +198,7 @@ class SeedVCWrapper:
             missing = ", ".join(v2_files.keys())
             raise FileNotFoundError(
                 "Seed-VC V2 checkpoint files were not found. "
-                f"PersonaPalette Phase 1 expects {missing} from https://huggingface.co/Plachta/Seed-VC/tree/main/v2. "
+                f"PersonaPalette expects {missing} from https://huggingface.co/Plachta/Seed-VC/tree/main/v2. "
                 "Place them under ComfyUI/models/seedvc/v2/."
             )
 

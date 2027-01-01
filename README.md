@@ -1,7 +1,7 @@
 # ComfyUI-PersonaPalette
 [en | [ja](README.ja.md)]
 
-**Version:** 0.1.1
+**Version:** 0.2.0
 **License:** GPL-3.0
 
 **PersonaPalette is a ComfyUI node set for creating character-voice references from existing audio.**
@@ -9,7 +9,7 @@
 It adjusts a source voice along five persona axes: `Youth`, `Brightness`, `Energy`, `Softness`, and `Composure`. The result is intended as reference audio for TTS, voice cloning, and reference-based speech synthesis workflows such as Irodori-TTS.
 
 PersonaPalette is not a TTS engine and not a final mastering effect.
-It is a preparation step for reference-based TTS: take a source voice, nudge its character impression with DSP, and optionally convert the result with Seed-VC V2.
+It is a preparation step for reference-based TTS: take a source voice, nudge its character impression with DSP, and optionally use Seed-VC V2 to have that voice perform another recording.
 
 Use it when your reference voice is close, but not quite the right character yet.
 
@@ -33,21 +33,19 @@ The sample connects `LoadAudio` to `PersonaPalette`, then saves both `persona_re
 
 `examples/new_reference_voice_00001_.mp3` is an adapted sample generated from `F2_surprise_regular_33.wav` with PersonaPalette. It is distributed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) as an adaptation of the JVNV corpus sample.
 
-## Current Status
-
-This project is in Phase 1. The API and persona mappings are still experimental.
+## Nodes
 
 The current nodes are:
 
 ```text
 PersonaPalette
-Irodori-TTS Ref Connector
 Unload PersonaPalette
+Irodori-TTS Ref Connector
 ```
 
-Use `Irodori-TTS Ref Connector` when you want to connect `persona_ref_audio` to an IrodoriTTS Sampler or IrodoriTTS-v2 Sampler `ref_audio_config` input.
-
 Use `Unload PersonaPalette` when you want to explicitly release cached PersonaPalette models after a run.
+
+`Irodori-TTS Ref Connector` is for IrodoriTTS. Connect it to the `ref_audio_config` input of a Sampler. It has been tested with the `IrodoriTTS-v2 Sampler` of [kantan-kanto/ComfyUI-DialogueTTS](https://github.com/kantan-kanto/ComfyUI-DialogueTTS). IrodoriTTS-v5 does not need it.
 
 ## PersonaPalette
 
@@ -56,6 +54,7 @@ Use `Unload PersonaPalette` when you want to explicitly release cached PersonaPa
 | Input | Type | Default | Notes |
 | --- | --- | ---: | --- |
 | `audio` | AUDIO | required | Source voice audio. The persona axes shape this voice |
+| `acting_audio` | AUDIO | optional | Speech to be performed by the voice of `audio`. Needs `diffusion_steps` of `1` or more |
 | `youth` | FLOAT | `0.0` | Younger / more mature voice: pitch and voice character move together |
 | `brightness` | FLOAT | `0.0` | Bright / dark: treble and intonation range |
 | `energy` | FLOAT | `0.0` | Lively / subdued: intonation range, tempo, pitch, and treble |
@@ -64,7 +63,8 @@ Use `Unload PersonaPalette` when you want to explicitly release cached PersonaPa
 | `similarity_cfg` | FLOAT | `0.5` | Seed-VC similarity CFG |
 | `intelligibility_cfg` | FLOAT | `0.5` | Seed-VC intelligibility CFG |
 | `diffusion_steps` | INT | `0` | `0` bypasses Seed-VC. `1` or more runs Seed-VC with that many steps |
-| `acting_audio` | AUDIO | optional | Speech to be performed by the voice of `audio`. Needs `diffusion_steps` of `1` or more |
+
+You are responsible for checking the rights and terms of use of the recordings used for `audio` and `acting_audio`. Characteristics of the original speaker's voice can remain after processing with the persona axes or Seed-VC.
 
 Persona axes accept `-1.0` to `+1.0`.
 
@@ -84,34 +84,6 @@ With all axes at `0` and `diffusion_steps = 0`, the output is the source audio m
 
 `dsp_preview_audio` is useful for checking how much the persona axes are changing the source before Seed-VC. When `diffusion_steps` is `0`, both audio outputs are the same.
 
-## Irodori-TTS Ref Connector
-
-`Irodori-TTS Ref Connector` converts `persona_ref_audio` into reference config outputs for Irodori-TTS sampler nodes.
-
-It is not used with the Irodori-TTS v5 nodes of [ComfyUI-DialogueTTS](https://github.com/kantan-kanto/ComfyUI-DialogueTTS), which take a file instead of a reference config. Save `persona_ref_audio`, put the file in the ComfyUI `input` directory, and select it as `ref_audio` in `IrodoriTTS-v5 Voice`.
-
-Related Irodori-TTS projects:
-
-- [Aratako/Irodori-TTS-500M](https://huggingface.co/Aratako/Irodori-TTS-500M): Irodori-TTS 500M model.
-- [Aratako/Irodori-TTS-500M-v2](https://huggingface.co/Aratako/Irodori-TTS-500M-v2): Irodori-TTS 500M v2 model.
-- [jupo-ai/comfy_IrodoriTTS](https://github.com/jupo-ai/comfy_IrodoriTTS): ComfyUI wrapper for Irodori-TTS.
-- [kantan-kanto/ComfyUI_IrodoriTTS-v2_Wrapper](https://github.com/kantan-kanto/ComfyUI_IrodoriTTS-v2_Wrapper): ComfyUI wrapper for Irodori-TTS v2.
-
-Inputs:
-
-| Input | Type | Default | Notes |
-| --- | --- | ---: | --- |
-| `persona_ref_audio` | AUDIO | required | Connect from PersonaPalette `persona_ref_audio` |
-| `normalize_ref_audio` | BOOL | `False` | When enabled, sets `ref_normalize_db` to `-16.0` |
-| `max_ref_seconds` | FLOAT | `30.0` | Maximum reference length passed to Irodori-TTS |
-
-Outputs:
-
-| Output | Type | Notes |
-| --- | --- | --- |
-| `irodori_ref_config` | `IRODORI_REF_CONFIG` | For IrodoriTTS Sampler |
-| `irodori_v2_ref_config` | `IRODORI_V2_REF_CONFIG` | For IrodoriTTS-v2 Sampler |
-
 ## Unload PersonaPalette
 
 `Unload PersonaPalette` is an optional passthrough output node for freeing cached PersonaPalette model memory after a workflow run.
@@ -130,6 +102,34 @@ Outputs:
 | Output | Type | Notes |
 | --- | --- | --- |
 | `trigger` | `*` | Returns the passthrough input unchanged |
+
+## Irodori-TTS Ref Connector
+
+`Irodori-TTS Ref Connector` converts `persona_ref_audio` into reference config outputs for Irodori-TTS sampler nodes.
+
+It is not used with the Irodori-TTS v5 nodes of [ComfyUI-DialogueTTS](https://github.com/kantan-kanto/ComfyUI-DialogueTTS), which take a file instead of a reference config. Save `persona_ref_audio`, put the file in the ComfyUI `input` directory, and select it as `ref_audio` in `IrodoriTTS-v5 Voice`.
+
+Related Irodori-TTS projects:
+
+- [Aratako/Irodori-TTS-500M](https://huggingface.co/Aratako/Irodori-TTS-500M): Irodori-TTS 500M model.
+- [Aratako/Irodori-TTS-500M-v2](https://huggingface.co/Aratako/Irodori-TTS-500M-v2): Irodori-TTS 500M v2 model.
+- jupo-ai/comfy_IrodoriTTS: ComfyUI wrapper for Irodori-TTS (currently not public).
+- [kantan-kanto/ComfyUI-DialogueTTS](https://github.com/kantan-kanto/ComfyUI-DialogueTTS): ComfyUI custom nodes that use Irodori-TTS v2 and v5 to voice a whole dialogue, with a voice for each character.
+
+Inputs:
+
+| Input | Type | Default | Notes |
+| --- | --- | ---: | --- |
+| `persona_ref_audio` | AUDIO | required | Connect from PersonaPalette `persona_ref_audio` |
+| `normalize_ref_audio` | BOOL | `False` | When enabled, sets `ref_normalize_db` to `-16.0` |
+| `max_ref_seconds` | FLOAT | `30.0` | Maximum reference length passed to Irodori-TTS |
+
+Outputs:
+
+| Output | Type | Notes |
+| --- | --- | --- |
+| `irodori_ref_config` | `IRODORI_REF_CONFIG` | For IrodoriTTS Sampler |
+| `irodori_v2_ref_config` | `IRODORI_V2_REF_CONFIG` | For IrodoriTTS-v2 Sampler |
 
 ## Recommended Starting Settings
 
@@ -155,11 +155,12 @@ Connect a well-acted recording to `acting_audio` and set `diffusion_steps` to `3
 - The timing comes from `acting_audio`, so tempo changes from `Energy` and `Composure` are not used.
 - The overall pitch follows the voice of `audio`.
 - Results vary between runs. Start with both CFG values at `0.5`, generate a few times, and keep the best one.
-- Use only voices you have the right or permission to use.
 
 ### Using Seed-VC Without `acting_audio`
 
-Without `acting_audio`, Seed-VC is optional. To try it, set `diffusion_steps` to about `50` and compare `persona_ref_audio` with `dsp_preview_audio`:
+Without `acting_audio`, Seed-VC is used in the same way as up to `v0.1.1`. The results are not the same, because the persona axis processing has changed. The aim is to bring the DSP result closer to natural speech, using the representation of natural speech that Seed-VC has learned. For now, `dsp_preview_audio`, which does not use Seed-VC, sounds more natural.
+
+To try it, set `diffusion_steps` to about `50` and compare `persona_ref_audio` with `dsp_preview_audio`.
 
 - Seed-VC keeps the timing of the source audio, so tempo changes from `Energy` and `Composure` are lost.
 - If Seed-VC changes accent or prosody too much, lower `similarity_cfg`.
@@ -211,6 +212,7 @@ If you use `git clone` for the Hugging Face repositories, keep the cloned folder
 - Seed-VC output is commonly `22050 Hz`, so generated WAV files may be smaller than source or DSP preview files recorded at `44100 Hz` or `48000 Hz`.
 - `persona_ref_audio` is AUDIO output. Use `Irodori-TTS Ref Connector` if a downstream Irodori-TTS sampler needs a `ref_audio_config`.
 - The persona axes are empirical audio-design controls, not strict psychological measurements.
+- The effect of the persona axes may change in future versions. See [CHANGELOG.md](CHANGELOG.md) for changes, and note the version you use if you need to keep the same results.
 
 ## Third-Party Code
 
@@ -220,12 +222,13 @@ This repository vendors and adapts parts of Seed-VC. See [AUTHORS.md](AUTHORS.md
 
 See [CHANGELOG.md](CHANGELOG.md) for detailed version history.
 
-### Current Version: v0.1.1
+### Current Version: v0.2.0
 
-This release improves ComfyUI Registry compatibility by replacing Seed-VC environment-variable runtime configuration with explicit local model path injection.
+**The same axis values now sound different, including in saved workflows.** All five persona axes use a new DSP that edits the original waveform for a more natural result. Check your axis values after updating, and run `pip install -r requirements.txt` again because this release adds `pyworld` and `scipy`.
 
 Highlights:
 
-- Removed environment variable reads and writes flagged by Registry scanning.
-- Preserved local Seed-VC model loading through `ComfyUI/models/seedvc/`.
-- Preserved BigVGAN `huggingface_hub` compatibility and CUDA/FP16 CFM dtype handling.
+- Reworked `Youth`, `Brightness`, `Energy`, `Softness`, and `Composure`.
+- Set `diffusion_steps = 0`, the new default, to use PersonaPalette without Seed-VC and its model files. Saved workflows keep their value.
+- Connect `acting_audio` to have your shaped voice perform another recording.
+- Seed-VC now runs on Intel GPUs (XPU).
