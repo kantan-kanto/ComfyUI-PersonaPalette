@@ -1,0 +1,10 @@
+# Development-only files should stay out of ComfyUI Registry archives.
+tests/
+.pytest_cache/
+.github/
+.vscode/
+conftest.py
+
+# Sample audio is available from the GitHub repository.
+examples/*.wav
+examples/*.mp3

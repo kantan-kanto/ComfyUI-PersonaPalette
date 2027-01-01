@@ -1,7 +1,7 @@
 # ComfyUI-PersonaPalette
 [en | [ja](README.ja.md)]
 
-**Version:** 0.2.0
+**Version:** 0.2.1
 **License:** GPL-3.0
 
 **PersonaPalette is a ComfyUI node set for creating character-voice references from existing audio.**
@@ -26,6 +26,8 @@ The `examples` directory includes a small PersonaPalette workflow with the sourc
 | [new_reference_voice_00001_.mp3](examples/new_reference_voice_00001_.mp3) | PersonaPalette output generated from the source voice |
 
 The sample connects `LoadAudio` to `PersonaPalette`, then saves both `persona_ref_audio` and the DSP preview as MP3 files. If the imported workflow cannot find the audio file in your ComfyUI input directory, load `examples/F2_surprise_regular_33.wav` manually in the `LoadAudio` node. It uses `Youth = 0.3`, `Brightness = 0.6`, `Energy = 0.6`, and `diffusion_steps = 0`, so it runs without the Seed-VC model files.
+
+The ComfyUI Registry package does not include the two audio files. If you installed PersonaPalette from the Registry, such as through ComfyUI Manager, download them from the [examples folder on GitHub](https://github.com/kantan-kanto/ComfyUI-PersonaPalette/tree/main/examples).
 
 ### Sample Audio Attribution
 
@@ -222,7 +224,11 @@ This repository vendors and adapts parts of Seed-VC. See [AUTHORS.md](AUTHORS.md
 
 See [CHANGELOG.md](CHANGELOG.md) for detailed version history.
 
-### Current Version: v0.2.0
+### Current Version: v0.2.1
+
+The ComfyUI Registry package no longer includes the sample audio files, tests, and other development-only files. The nodes work the same as in `v0.2.0`.
+
+### v0.2.0
 
 **The same axis values now sound different, including in saved workflows.** All five persona axes use a new DSP that edits the original waveform for a more natural result. Check your axis values after updating, and run `pip install -r requirements.txt` again because this release adds `pyworld` and `scipy`.
 

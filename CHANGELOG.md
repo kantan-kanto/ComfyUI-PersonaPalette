@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.2.1
+
+### Changed
+
+- The ComfyUI Registry package no longer includes the sample audio files, tests, and other development-only files. They are still available from the GitHub repository. The nodes work the same as in `v0.2.0`.
+
 ## v0.2.0
 
 ### Changed

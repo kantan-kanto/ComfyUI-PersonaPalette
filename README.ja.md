@@ -24,6 +24,8 @@ PersonaPaletteはTTSエンジンではありません。最終的な音声を仕
 
 このサンプルでは、`LoadAudio` を `PersonaPalette` に接続し、`persona_ref_audio` とDSPプレビューをMP3として保存しています。読み込んだワークフローで音声ファイルが見つからない場合は、`LoadAudio` ノードで `examples/F2_surprise_regular_33.wav` を手動で読み込んでください。設定は `Youth = 0.3`、`Brightness = 0.6`、`Energy = 0.6`、`diffusion_steps = 0` なので、Seed-VCのモデルファイルなしで実行できます。
 
+2つの音声ファイルは、ComfyUI Registryの配布物には含まれていません。ComfyUI ManagerなどでRegistryからインストールした場合は、[GitHubのexamplesフォルダ](https://github.com/kantan-kanto/ComfyUI-PersonaPalette/tree/main/examples)からダウンロードしてください。
+
 ### サンプル音声の帰属表示
 
 `examples/F2_surprise_regular_33.wav` は、Detai Xin、Junfeng Jiang、Shinnosuke Takamichi、Yuki Saito、Akiko Aizawa、Hiroshi Saruwatari による [JVNV corpus](https://sites.google.com/site/shinnosuketakamichi/research-topics/jvnv_corpus)、「JVNV: A Corpus of Japanese Emotional Speech with Verbal Content and Nonverbal Expressions」に含まれる音声です。JVNV corpusは [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) のもとで提供されています。
