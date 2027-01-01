@@ -162,7 +162,6 @@ persona軸は `-1.0` から `+1.0` まで指定できます。
 - Seed-VCは元音声のタイミングを保つため、`Energy` と `Composure` による話速の変化は失われます。
 - Seed-VCでアクセントや抑揚が変わりすぎる場合は、`similarity_cfg` を下げてみてください。
 - 発音が硬すぎる、または人工的に感じる場合は、`intelligibility_cfg` を下げてみてください。
-- Seed-VCは、PyTorchが対応していればNVIDIA、Apple、IntelのGPUを使います。CPUでの実行は遅くなることがあり、特に長い音声では時間がかかります。
 
 ## インストール
 
@@ -206,6 +205,7 @@ Hugging Faceリポジトリを `git clone` する場合は、上記のフォル�
 
 ## メモ
 
+- Seed-VCは、PyTorchが対応していればNVIDIA、Apple、IntelのGPUを使います。CPUでの実行は遅くなることがあり、特に長い音声では時間がかかります。
 - Seed-VCの出力は一般的に `22050 Hz` です。そのため、`44100 Hz` や `48000 Hz` の元音声やDSPプレビューより、生成されるWAVファイルが小さくなることがあります。
 - `persona_ref_audio` はAUDIO出力です。下流のIrodori-TTS samplerが `ref_audio_config` を必要とする場合は、`Irodori-TTS Ref Connector` を使ってください。
 - persona軸は経験的な音声デザイン用コントロールであり、厳密な心理測定ではありません。

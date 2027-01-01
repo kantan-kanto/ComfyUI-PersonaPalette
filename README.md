@@ -158,14 +158,13 @@ Connect a well-acted recording to `acting_audio` and set `diffusion_steps` to `3
 
 ### Using Seed-VC Without `acting_audio`
 
-Without `acting_audio`, Seed-VC is used in the same way as up to `v0.1.1`. The results are not the same, because the persona axis processing has changed. The aim is to bring the DSP result closer to natural speech, using the representation of natural speech that Seed-VC has learned. For now, `dsp_preview_audio`, which does not use Seed-VC, sounds more natural.
+Without `acting_audio`, Seed-VC works the same way as in `v0.1.1` and earlier, although the results differ because the persona axis processing has changed. This mode was meant to make the DSP result sound more natural by drawing on what Seed-VC has learned from natural speech. At present, however, `dsp_preview_audio`, which does not use Seed-VC, sounds more natural.
 
 To try it, set `diffusion_steps` to about `50` and compare `persona_ref_audio` with `dsp_preview_audio`.
 
 - Seed-VC keeps the timing of the source audio, so tempo changes from `Energy` and `Composure` are lost.
 - If Seed-VC changes accent or prosody too much, lower `similarity_cfg`.
 - If pronunciation becomes too hard or artificial, try lowering `intelligibility_cfg`.
-- Seed-VC uses an NVIDIA, Apple, or Intel GPU when PyTorch supports it. On CPU it can be slow, especially for longer audio.
 
 ## Installation
 
@@ -209,6 +208,7 @@ If you use `git clone` for the Hugging Face repositories, keep the cloned folder
 
 ## Notes
 
+- Seed-VC uses an NVIDIA, Apple, or Intel GPU when PyTorch supports it. On CPU it can be slow, especially for longer audio.
 - Seed-VC output is commonly `22050 Hz`, so generated WAV files may be smaller than source or DSP preview files recorded at `44100 Hz` or `48000 Hz`.
 - `persona_ref_audio` is AUDIO output. Use `Irodori-TTS Ref Connector` if a downstream Irodori-TTS sampler needs a `ref_audio_config`.
 - The persona axes are empirical audio-design controls, not strict psychological measurements.
